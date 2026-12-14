@@ -118,6 +118,7 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbx-HneawCojMmliOdiOMV8V9t
   .fun { padding:12px 0; border-bottom:1px solid var(--line); }
   .fun:last-child { border-bottom:none; }
   .fun .n { font-size:22px; font-weight:700; color:#8E44D9; }
+  .dice { border:none; background:#F1E6FD; color:#8E44D9; font-weight:700; font-size:15px; padding:8px 18px; border-radius:20px; }
   .fun .icons { font-size:20px; letter-spacing:2px; margin-top:4px; word-break:break-all; }
   .rail { display:flex; align-items:center; margin:12px 0 6px; overflow-x:auto; padding-bottom:4px; }
   .rail .st { flex:0 0 auto; text-align:center; font-size:11px; color:var(--sub); width:42px; }
@@ -132,7 +133,7 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbx-HneawCojMmliOdiOMV8V9t
 <div id="app"><div class="card muted">讀取中…</div></div>
 <script>
 var KEY = 'staffCode';
-var VIEW = '', FUN_MODE = 'earned';
+var VIEW = '', FUN_MODE = 'earned', FUN_PICK = null, FUN_LAST = [];
 var DATA = null, PREP_I = 0, CAL_M = 0, SEL_D = '', BUSY = false, PUNCH_MSG = '', PICK = '';
 function getCode() { try { return localStorage.getItem(KEY) || ''; } catch (e) { return ''; } }
 function setCode(c) { try { if (c) localStorage.setItem(KEY, c); else localStorage.removeItem(KEY); } catch (e) {} }
@@ -449,10 +450,23 @@ function payHtml() {
   return h + '</div>';
 }
 
-function hrs(n) { return n < 1 ? '不到 1' : String(Math.ceil(n)); }
+function hrs(n) { return n < 1 ? '不到 1' : n >= 10000 ? money(Math.round(n / 1000) * 1000) : money(Math.ceil(n)); }   // 很大的數字取整到千，玩笑品項才會剛好是 520,000
+// 每次打開隨機抽 3 樣；按「換一批」盡量抽沒出現過的
+function funPick(n) {
+  if (FUN_PICK && FUN_PICK.n === n) return FUN_PICK.idx;
+  var all = []; for (var i = 0; i < n; i++) all.push(i);
+  var fresh = all.filter(function (i) { return FUN_LAST.indexOf(i) < 0; });
+  var used = all.filter(function (i) { return FUN_LAST.indexOf(i) >= 0; });
+  function mix(a) { for (var j = a.length - 1; j > 0; j--) { var r = Math.floor(Math.random() * (j + 1)), t = a[j]; a[j] = a[r]; a[r] = t; } return a; }
+  var idx = mix(fresh).concat(mix(used)).slice(0, 3);
+  FUN_PICK = { n: n, idx: idx }; FUN_LAST = idx.slice();
+  return idx;
+}
+function funShuffle() { FUN_PICK = null; render(); }
 function funHtml(cash, wage, F) {
   var h = '';
-  F.items.forEach(function (x) {
+  var pick = funPick(F.items.length).map(function (i) { return F.items[i]; });
+  pick.forEach(function (x) {
     var n = cash / x.price;
     h += '<div class="fun">';
     if (n >= 1) {
@@ -461,12 +475,14 @@ function funHtml(cash, wage, F) {
         '<div class="icons">' + new Array(Math.min(k, 12) + 1).join(x.icon || '⭐') + (k > 12 ? ' …' : '') + '</div>';
       h += '<div class="muted">再上 ' + hrs((x.price * (k + 1) - cash) / wage) + ' 小時就多 1 ' + esc(x.unit) + '</div>';
     } else {
-      h += '<div>' + esc(x.icon) + ' ' + esc(x.name) + '　<span class="n">' + Math.floor(n * 100) + '%</span></div>' +
-        '<div class="bar"><i style="width:' + Math.floor(n * 100) + '%"></i></div>' +
+      var pct = cash > 0 ? Math.max(1, Math.floor(n * 100)) : 0;   // 有賺錢就至少顯示 1%（開玩笑的超貴品項用）
+      h += '<div>' + esc(x.icon) + ' ' + esc(x.name) + '　<span class="n">' + pct + '%</span></div>' +
+        '<div class="bar"><i style="width:' + pct + '%"></i></div>' +
         '<div class="muted">再上 ' + hrs((x.price - cash) / wage) + ' 小時就有 1 ' + esc(x.unit) + '</div>';
     }
     h += '</div>';
   });
+  if (F.items.length > 3) h += '<div style="text-align:center;margin:10px 0 2px"><button class="dice" onclick="funShuffle()">🎲 換一批</button></div>';
   var R = F.rail;
   if (R.length) {
     var at = -1; R.forEach(function (s, i) { if (s.price <= cash) at = i; });
