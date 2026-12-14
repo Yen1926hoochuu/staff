@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>初二早餐｜員工入口</title>
+<script>
+// 資料從公司的 Apps Script 拿，不經過 Google 登入，手機登入幾個 Google 帳號都能開。
+var API_URL = 'https://script.google.com/macros/s/AKfycbx-HneawCojMmliOdiOMV8V9t05V3__GhDxBNCow83r_hloNuSua2pLef0eaKGOUougig/exec';
+(function () {
+  function call(fn, args, ok, fail) {
+    fetch(API_URL, { method: 'POST', body: JSON.stringify({ fn: fn, args: args }), redirect: 'follow', credentials: 'omit' })
+      .then(function (r) { return r.json(); })
+      .then(function (j) { if (j && j.ok) { ok && ok(j.data); } else { fail && fail(new Error((j && j.error) || '讀取失敗')); } })
+      .catch(function (e) { fail && fail(e); });
+  }
+  function runner() {
+    var ok = null, fail = null, o = {
+      withSuccessHandler: function (f) { ok = f; return o; },
+      withFailureHandler: function (f) { fail = f; return o; }
+    };
+    ['getMyPage', 'clockIn'].forEach(function (fn) {
+      o[fn] = function () { call(fn, Array.prototype.slice.call(arguments), ok, fail); };
+    });
+    return o;
+  }
+  window.google = { script: {} };
+  Object.defineProperty(window.google.script, 'run', { get: runner });
+})();
+</script>
+<meta charset="UTF-8">
+<style>
+  :root { --blue:#007AFF; --bg:#F2F2F7; --sub:#8E8E93; --line:#E5E5EA; }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system, 'PingFang TC', sans-serif; background:var(--bg); margin:0; padding:15px 15px 60px; color:#1c1c1e; }
+  .top { display:flex; align-items:center; justify-content:space-between; margin:4px 2px 14px; }
+  .top h1 { font-size:20px; margin:0; }
+  .top button { background:none; border:none; color:var(--blue); font-size:15px; padding:6px; }
+  .card { background:#fff; border-radius:12px; padding:16px; margin-bottom:12px; box-shadow:0 1px 3px rgba(0,0,0,.1); }
+  h3 { font-size:14px; color:var(--sub); margin:0 0 12px; }
+  .ann { background:#FFF4D6; border-radius:12px; padding:12px 14px; margin-bottom:12px; font-size:15px; line-height:1.5; }
+  input.code { width:100%; padding:14px; font-size:24px; letter-spacing:8px; text-align:center; border:1px solid #D1D1D6; border-radius:10px; }
+  .btn { display:block; width:100%; text-align:center; padding:15px; border-radius:12px; border:none; font-size:18px; font-weight:600; color:#fff; background:var(--blue); text-decoration:none; margin-top:12px; }
+  .btn.green { background:#34C759; }
+  .btn.orange { background:#FF9500; }
+  .btn[disabled] { opacity:.5; }
+  .msg { color:#d33; font-size:15px; margin-top:10px; min-height:20px; }
+  .how { font-size:15px; line-height:1.6; color:#3a3a3c; white-space:pre-line; }
+  .muted { color:var(--sub); font-size:14px; }
+  .row { display:flex; justify-content:space-between; align-items:center; padding:10px 0; border-bottom:1px solid var(--line); font-size:16px; }
+  .row:last-child { border-bottom:none; }
+  .row.today { font-weight:700; }
+  .tag { display:inline-block; padding:3px 10px; border-radius:20px; font-size:14px; margin-left:4px; background:#E8F0FE; color:#0b57d0; }
+  .tag.k { background:#FDECE6; color:#8a2f12; }
+  .tag.off { background:#eee; color:#666; }
+  .tabs { display:flex; gap:8px; margin-bottom:12px; }
+  .tabs button { flex:1; padding:10px; border-radius:10px; border:1px solid #D1D1D6; background:#fff; font-size:15px; }
+  .tabs button.on { background:var(--blue); color:#fff; border-color:var(--blue); }
+  table { width:100%; border-collapse:collapse; font-size:15px; }
+  th, td { padding:8px 4px; border-bottom:1px solid var(--line); text-align:right; }
+  th:first-child, td:first-child { text-align:left; }
+  th { color:var(--sub); font-weight:500; font-size:13px; }
+  tr.tot td { font-weight:700; border-top:2px solid #c7c7cc; }
+  .big { font-size:26px; font-weight:700; }
+  details summary { color:var(--blue); font-size:15px; padding:8px 0 2px; cursor:pointer; }
+  .scroll { overflow-x:auto; }
+  .calhead { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; }
+  .calhead b { font-size:17px; }
+  .calhead button { background:none; border:none; color:var(--blue); font-size:22px; padding:2px 12px; }
+  .calhead button[disabled] { color:#d1d1d6; }
+  .cal { display:grid; grid-template-columns:repeat(5, 1fr) 0.8fr; gap:3px; }
+  .cal .wh.sun { color:#8a2f12; }
+  .cal .c.sun { background:#fff; border:1px dashed #E9B8A6; }
+  .cal .c.sun.wk { background:#FFF4D6; }
+  .cal .wh { text-align:center; font-size:12px; color:var(--sub); padding:2px 0 4px; }
+  .cal .c { min-height:54px; border-radius:8px; padding:3px 2px; text-align:center; background:#fafafa; cursor:pointer; overflow:hidden; }
+  .cal .c.out { background:none; cursor:default; }
+  .cal .c.wk { background:#FFF4D6; }
+  .cal .c.td { box-shadow:inset 0 0 0 2px var(--blue); }
+  .cal .c.sel { background:#DCEBFF; }
+  .cal .n { font-size:13px; color:#3a3a3c; }
+  .cal .c.td .n { color:var(--blue); font-weight:700; }
+  .cal .s { display:block; font-size:11px; line-height:1.25; margin-top:2px; padding:1px 0; border-radius:5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .cal .s.st { background:#E8F0FE; color:#0b57d0; }
+  .cal .s.kt { background:#FDECE6; color:#8a2f12; }
+  .cal .s.of { color:#999; }
+  .legend { display:flex; gap:12px; flex-wrap:wrap; font-size:12px; color:var(--sub); margin-top:8px; }
+  .legend i { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:4px; vertical-align:-1px; }
+  .daybox { margin-top:10px; padding:10px 12px; background:var(--bg); border-radius:10px; font-size:15px; display:flex; justify-content:space-between; align-items:center; }
+  .punch { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:12px; }
+  .punch .btn { margin-top:0; font-size:20px; padding:18px 10px; }
+  .btn.gray { background:#fff; color:#FF3B30; border:1px solid #FF3B30; font-size:15px; padding:11px; margin-top:10px; }
+  .pick { margin-top:12px; }
+  .btn.st { background:#fff; color:#1C1C1E; border:1px solid #C7C7CC; margin-top:8px; font-size:17px; }
+  .btn.st.guess { border:2px solid #007AFF; background:#E8F0FE; }
+  .btn.st small { display:block; font-size:12px; color:#007AFF; font-weight:400; margin-top:2px; }
+  .ok { background:#E6F7EA; color:#1d7a35; border-radius:10px; padding:10px 12px; margin-top:12px; font-size:15px; line-height:1.5; }
+  .warn { background:#FFF4D6; color:#8a5a00; border-radius:10px; padding:10px 12px; margin-top:12px; font-size:15px; line-height:1.5; }
+  .err { background:#FDECEC; color:#b3261e; border-radius:10px; padding:10px 12px; margin-top:12px; font-size:15px; line-height:1.5; }
+  .tiles { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:12px; }
+  .tile { border:none; border-radius:18px; padding:16px 14px; min-height:120px; color:#fff; text-align:left; display:flex; flex-direction:column; justify-content:space-between; font-family:inherit; box-shadow:0 2px 6px rgba(0,0,0,.15); cursor:pointer; }
+  .tile .ic { font-size:32px; line-height:1; }
+  .tile b { font-size:20px; display:block; margin-top:10px; }
+  .tile small { font-size:13px; opacity:.92; display:block; margin-top:3px; }
+  .tile.t-clock { background:linear-gradient(135deg,#34C759,#20A044); }
+  .tile.t-report { background:linear-gradient(135deg,#FF9F0A,#FF7A00); }
+  .tile.t-pay { background:linear-gradient(135deg,#BF5AF2,#8E44D9); }
+  .tile.t-prep { background:linear-gradient(135deg,#0A84FF,#0060DF); }
+  .back { background:none; border:none; color:var(--blue); font-size:17px; padding:6px 0; margin:0 0 8px; }
+  .bar { height:14px; background:#EDE7F6; border-radius:7px; overflow:hidden; margin:8px 0 4px; }
+  .bar i { display:block; height:100%; background:linear-gradient(90deg,#BF5AF2,#FF6FB5); border-radius:7px; }
+  .stat { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:6px; }
+  .stat div { background:#F7F2FC; border-radius:12px; padding:10px 12px; }
+  .stat b { font-size:22px; display:block; }
+  .seg { display:flex; background:#EEE; border-radius:10px; padding:3px; margin:4px 0 12px; }
+  .seg button { flex:1; border:none; background:none; padding:8px; border-radius:8px; font-size:14px; font-family:inherit; }
+  .seg button.on { background:#fff; font-weight:600; box-shadow:0 1px 2px rgba(0,0,0,.15); }
+  .fun { padding:12px 0; border-bottom:1px solid var(--line); }
+  .fun:last-child { border-bottom:none; }
+  .fun .n { font-size:22px; font-weight:700; color:#8E44D9; }
+  .fun .icons { font-size:20px; letter-spacing:2px; margin-top:4px; word-break:break-all; }
+  .rail { display:flex; align-items:center; margin:12px 0 6px; overflow-x:auto; padding-bottom:4px; }
+  .rail .st { flex:0 0 auto; text-align:center; font-size:11px; color:var(--sub); width:42px; }
+  .rail .st i { display:block; width:12px; height:12px; border-radius:6px; background:#D1D1D6; margin:0 auto 4px; }
+  .rail .st.on { color:#1c1c1e; } .rail .st.on i { background:#0A84FF; }
+  .rail .st.at i { width:18px; height:18px; border-radius:9px; background:#FF3B30; box-shadow:0 0 0 3px #FFD6D3; }
+  .rail .ln { flex:0 0 10px; height:3px; background:#D1D1D6; margin-bottom:16px; }
+  .rail .ln.on { background:#0A84FF; }
+</style>
+</head>
+<body>
+<div id="app"><div class="card muted">讀取中…</div></div>
+<script>
+var KEY = 'staffCode';
+var VIEW = '', FUN_MODE = 'earned';
+var DATA = null, PREP_I = 0, CAL_M = 0, SEL_D = '', BUSY = false, PUNCH_MSG = '', PICK = '';
+function getCode() { try { return localStorage.getItem(KEY) || ''; } catch (e) { return ''; } }
+function setCode(c) { try { if (c) localStorage.setItem(KEY, c); else localStorage.removeItem(KEY); } catch (e) {} }
+
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function wd(d) { var p = d.split('-').map(Number); return '日一二三四五六'[new Date(p[0], p[1] - 1, p[2]).getDay()]; }
+function md(d) { var p = d.split('-').map(Number); return p[1] + '/' + p[2] + '（' + wd(d) + '）'; }
+function nb(n) { return n == null ? '–' : n; }
+
+function showLogin(msg) {
+  document.getElementById('app').innerHTML =
+    '<div class="top"><h1>初二早餐｜員工入口</h1></div>' +
+    '<div class="card"><h3>輸入你的 6 位數員工代碼</h3>' +
+    '<input id="code" class="code" type="tel" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="••••••">' +
+    '<button id="go" class="btn" onclick="login()">進入</button>' +
+    '<div id="msg" class="msg">' + esc(msg || '') + '</div>' +
+    '<p class="muted">代碼請向知言拿，不要給別人。這支手機會記住代碼，下次打開就直接進去。</p></div>';
+  var i = document.getElementById('code');
+  i.addEventListener('keydown', function (e) { if (e.key === 'Enter') login(); });
+  i.focus();
+}
+
+function login() {
+  var code = (document.getElementById('code').value || '').replace(/\D/g, '');
+  if (code.length !== 6) { document.getElementById('msg').textContent = '請輸入 6 位數字。'; return; }
+  var b = document.getElementById('go'); b.disabled = true; b.textContent = '確認中…';
+  load(code, true);
+}
+
+function load(code, fromLogin) {
+  google.script.run
+    .withSuccessHandler(function (res) {
+      if (!res || !res.ok) {
+        setCode('');
+        showLogin(res && res.msg ? res.msg : '讀取失敗，請再試一次。');
+        return;
+      }
+      setCode(code);
+      DATA = res;
+      var ds = (res.prep && res.prep.dates) || [];
+      PREP_I = res.hour >= 12 && ds.length > 1 ? 1 : 0;
+      render();
+    })
+    .withFailureHandler(function () {
+      if (fromLogin) showLogin('連線失敗，請檢查網路後再試。');
+      else document.getElementById('app').innerHTML = '<div class="card">連線失敗，請檢查網路。<button class="btn" onclick="location.reload()">重新整理</button></div>';
+    })
+    .getMyPage(code);
+}
+
+function logout() { VIEW = ''; setCode(''); DATA = null; PUNCH_MSG = ''; PICK = ''; CAL_M = 0; SEL_D = ''; showLogin(''); }
+
+function render() {
+  var D = DATA, h;
+  var foot = '<p class="muted" style="text-align:center">資料讀取時間 ' + new Date().toLocaleTimeString('zh-TW', {hour:'2-digit', minute:'2-digit'}) + '・<a href="#" onclick="location.reload();return false">重新整理</a></p>';
+  if (VIEW) {
+    h = '<button class="back" onclick="goHome()">‹ 回首頁</button>';
+    if (VIEW === 'clock') h += D.clock && D.clock.enabled ? clockHtml() : linkCard('⏰ 打卡', D.clockUrl, '打開打卡頁面', 'green', D.clockHow);
+    else if (VIEW === 'report') h += linkCard('📝 每日報表', D.reportUrl, '填今天的報表', 'orange', D.reportHow);
+    else if (VIEW === 'pay') h += payHtml();
+    else if (VIEW === 'prep') h += prepHtml() || '<div class="card"><h3>🍱 備餐數量</h3><div class="muted">最近沒有備餐資料。</div></div>';
+    document.getElementById('app').innerHTML = h + foot;
+    return;
+  }
+  h = '<div class="top"><h1>' + esc(D.name) + ' 你好</h1><button onclick="logout()">登出</button></div>';
+  if (D.announce) h += '<div class="ann">📢 ' + esc(D.announce) + '</div>';
+  h += schedHtml() + '<div class="tiles">' +
+    tile('clock', '⏰', '打卡', clockSub()) +
+    tile('report', '📝', '每日報表', '填今天的報表') +
+    tile('pay', '💰', '我的薪水', paySub()) +
+    tile('prep', '🍱', '備餐數量', '看要準備幾份') + '</div>';
+  document.getElementById('app').innerHTML = h + foot;
+}
+
+function tile(v, ic, title, sub) {
+  return '<button class="tile t-' + v + '" onclick="go(\'' + v + '\')"><span class="ic">' + ic + '</span><span><b>' + title + '</b><small>' + esc(sub) + '</small></span></button>';
+}
+function clockSub() {
+  var C = DATA.clock;
+  if (!C || !C.enabled) return '打開打卡頁面';
+  if (C.err || !C.today.length) return '今天還沒打卡';
+  var x = C.today[C.today.length - 1];
+  return '剛打 ' + x.time + ' ' + x.type;
+}
+function paySub() {
+  var P = DATA.pay;
+  if (!P || !P.enabled) return '1/1 起開放';
+  if (P.err || !P.plan) return '看時數和薪資';
+  if (!P.plan.wage) return '這個月 ' + P.plan.doneH + ' 小時';
+  return '這個月已賺 $' + money(P.plan.earned);
+}
+function money(n) { return String(Math.round(n || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+function go(v) {
+  var was = VIEW; VIEW = v; PICK = ''; PUNCH_MSG = '';
+  try { if (was) history.replaceState({ v: v }, ''); else history.pushState({ v: v }, ''); } catch (e) {}
+  render(); window.scrollTo(0, 0);
+}
+function goHome() {
+  if (history.state && history.state.v) { try { history.back(); return; } catch (e) {} }
+  VIEW = ''; PICK = ''; render(); window.scrollTo(0, 0);
+}
+window.addEventListener('popstate', function (e) {
+  if (!DATA) return;
+  VIEW = (e.state && e.state.v) || ''; PICK = ''; if (!VIEW) PUNCH_MSG = '';
+  render(); window.scrollTo(0, 0);
+});
+
+function tagsFor(x) {
+  var t = '';
+  if (x.stall) t += x.stall === '休' ? '<span class="tag off">排休</span>' : '<span class="tag">' + esc(x.stall) + '</span>';
+  if (x.kitchen) t += x.kitchen === '休' ? '<span class="tag off">排休</span>' : '<span class="tag k">' + esc(x.kitchen) + '</span>';
+  return t || '<span class="muted">沒有排班</span>';
+}
+
+var SHORT = { '台北車站': '北車', '南京復興': '南京' };
+function short(v) { return SHORT[v] || v; }
+function ymdOf(dt) { return dt.getFullYear() + '-' + ('0' + (dt.getMonth() + 1)).slice(-2) + '-' + ('0' + dt.getDate()).slice(-2); }
+function cellTags(x) {
+  if (!x) return '';
+  var t = '';
+  if (x.stall) t += x.stall === '休' ? '<span class="s of">休</span>' : '<span class="s st">' + esc(short(x.stall)) + '</span>';
+  if (x.kitchen) t += x.kitchen === '休' ? (x.stall === '休' ? '' : '<span class="s of">休</span>') : '<span class="s kt">' + esc(x.kitchen) + '</span>';
+  return t;
+}
+function pickDay(d) { SEL_D = SEL_D === d ? '' : d; render(); }
+function calMove(n) { CAL_M = n; SEL_D = ''; render(); }
+
+function schedHtml() {
+  var S = DATA.schedule;
+  if (S.err) return '<div class="card"><h3>📅 我的班表</h3><div class="muted">' + esc(S.err) + '</div></div>';
+  if (!S.inStall && !S.inKitchen) return '<div class="card"><h3>📅 我的班表</h3><div class="muted">班表上找不到你的名字，請跟知言確認。</div></div>';
+  var map = {}; S.days.forEach(function (x) { map[x.d] = x; });
+  var tp = DATA.today.split('-').map(Number);
+  var today = new Date(tp[0], tp[1] - 1, tp[2]);
+  var wkStart = new Date(tp[0], tp[1] - 1, tp[2] - ((today.getDay() + 6) % 7));     // 這週一
+  var wkEnd = new Date(wkStart.getFullYear(), wkStart.getMonth(), wkStart.getDate() + 6);
+  var ws = ymdOf(wkStart), we = ymdOf(wkEnd);
+  var first = new Date(tp[0], tp[1] - 1 + CAL_M, 1);
+  var y = first.getFullYear(), m = first.getMonth();
+  var nDays = new Date(y, m + 1, 0).getDate();
+  var hasNext = S.days.some(function (x) { var p = x.d.split('-').map(Number); return (p[0] * 12 + p[1]) > (tp[0] * 12 + tp[1]) && (x.stall || x.kitchen); });
+
+  var h = '<div class="card"><h3>📅 我的班表</h3>' +
+    '<div class="calhead"><button onclick="calMove(0)"' + (CAL_M === 0 ? ' disabled' : '') + '>‹</button><b>' + y + ' 年 ' + (m + 1) + ' 月</b>' +
+    '<button onclick="calMove(1)"' + (CAL_M === 1 || !hasNext ? ' disabled' : '') + '>›</button></div><div class="cal">';
+  // 只排一到五，週六不顯示；週日只放製餐（備餐），用虛線框特別標出來
+  h += '一二三四五'.split('').map(function (w) { return '<div class="wh">' + w + '</div>'; }).join('') + '<div class="wh sun">日 備餐</div>';
+  var colOf = function (dow) { return dow === 0 ? 5 : dow - 1; };   // 一=0 … 五=4、日=5
+  var started = false;
+  for (var dd = 1; dd <= nDays; dd++) {
+    var dow = new Date(y, m, dd).getDay();
+    if (dow === 6) continue;
+    if (!started) { for (var i = 0; i < colOf(dow); i++) h += '<div class="c out"></div>'; started = true; }
+    var d = y + '-' + ('0' + (m + 1)).slice(-2) + '-' + ('0' + dd).slice(-2);
+    var sun = dow === 0, x = map[d];
+    if (sun && x) x = { d: x.d, stall: '', kitchen: x.kitchen };
+    var cls = 'c' + (sun ? ' sun' : '') + (d >= ws && d <= we ? ' wk' : '') + (d === DATA.today ? ' td' : '') + (d === SEL_D ? ' sel' : '');
+    h += '<div class="' + cls + '" onclick="pickDay(\'' + d + '\')"><div class="n">' + dd + '</div>' + cellTags(x) + '</div>';
+  }
+  h += '</div><div class="legend"><span><i style="background:#FFF4D6"></i>這一週</span><span><i style="background:#E8F0FE"></i>擺攤</span><span><i style="background:#FDECE6"></i>製餐</span><span><i style="border:1px dashed #E9B8A6"></i>週日只顯示備餐</span></div>';
+  var show = SEL_D || DATA.today;
+  if (show.slice(0, 7) === y + '-' + ('0' + (m + 1)).slice(-2)) {
+    h += '<div class="daybox"><span>' + (show === DATA.today ? '今天 ' : '') + md(show) + '</span><span>' + tagsFor(map[show] || {}) + '</span></div>';
+  }
+  return h + '</div>';
+}
+
+// ── 打卡 ──
+function clockHtml() {
+  var C = DATA.clock;
+  var h = '<div class="card"><h3>⏰ 打卡</h3>';
+  if (C.err) h += '<div class="muted">' + esc(C.err) + '</div>';
+  else if (C.today.length) {
+    h += '<div class="muted" style="margin-bottom:4px">今天已打</div>' + C.today.map(function (x) {
+      var note = x.status === '定位失敗' ? '　<span class="tag off">沒抓到位置</span>' : x.status !== '正常' ? '　<span class="tag off">不在打卡地點</span>' : '';
+      return '<div class="row"><span>' + esc(x.time) + '　' + esc(x.type) + (x.station ? '　' + esc(x.station) : '') + '</span><span>' + note + (x.dup ? '<span class="tag off">重複</span>' : '') + '</span></div>';
+    }).join('');
+  } else h += '<div class="muted">今天還沒打卡。</div>';
+  if (PICK) {
+    h += '<div class="pick"><div style="margin-bottom:8px"><b>' + esc(PICK) + '：今天在哪一站？</b></div>' +
+      (C.stations.length ? C.stations.map(function (s, i) {
+        return '<button class="btn st' + (s.name === C.guess ? ' guess' : '') + '" onclick="pickSt(' + i + ')"' + (BUSY ? ' disabled' : '') + '>' +
+          esc(s.name) + (s.name === C.guess ? '<small>班表上的站</small>' : '') + '</button>';
+      }).join('') : '<div class="err">找不到站別清單，請跟知言說。</div>') +
+      '<button class="btn gray" onclick="PICK=\'\';PUNCH_MSG=\'\';render()"' + (BUSY ? ' disabled' : '') + '>取消</button></div>';
+  } else {
+    h += '<div class="punch"><button class="btn green" onclick="punch(\'上班\')"' + (BUSY ? ' disabled' : '') + '>上班</button>' +
+         '<button class="btn" onclick="startOff(\'下班\')"' + (BUSY ? ' disabled' : '') + '>下班</button></div>' +
+         '<button class="btn gray" onclick="startOff(\'提早完售下班\')"' + (BUSY ? ' disabled' : '') + '>提早完售下班</button>';
+  }
+  h += PUNCH_MSG;
+  h += '<p class="muted">按下去會先抓手機位置，手機問能不能用位置請按「允許」。用 LINE 打開的話，請改用 Safari 或 Chrome 打開比較抓得到位置。</p>';
+  return h + '</div>';
+}
+
+function startOff(type) { if (BUSY) return; PICK = type; PUNCH_MSG = ''; render(); }
+function pickSt(i) { var s = DATA.clock.stations[i]; if (s) punch(PICK, s.name); }
+
+function punch(type, station) {
+  if (BUSY) return;
+  BUSY = true; PUNCH_MSG = '<div class="warn">定位中，請稍等…</div>'; render();
+  var sent = false;
+  function send(geo) {
+    if (sent) return; sent = true;
+    geo.ua = navigator.userAgent;
+    PUNCH_MSG = '<div class="warn">送出中…</div>'; render();
+    google.script.run
+      .withSuccessHandler(function (r) {
+        BUSY = false;
+        if (!r || !r.ok) {
+          if (r && r.auth) { PICK = ''; setCode(''); showLogin(r.msg); return; }
+          PUNCH_MSG = '<div class="err">打卡沒有成功：' + esc(r ? r.msg : '請再按一次') + '</div>'; render(); return;
+        }
+        PICK = '';
+        DATA.clock.today = r.today || DATA.clock.today;
+        var m = '✅ ' + esc(r.time) + ' ' + esc(r.type) + (r.station ? '（' + esc(r.station) + '）' : '') + '打卡成功';
+        if (r.status === '定位失敗') PUNCH_MSG = '<div class="warn">' + m + '<br>不過沒有抓到位置，下次手機問位置請按「允許」。</div>';
+        else if (r.status !== '正常') PUNCH_MSG = '<div class="warn">' + m + '<br>你離打卡地點大約 ' + esc(Math.round(r.dist)) + ' 公尺，已經記下來，有特殊狀況請跟知言說。</div>';
+        else PUNCH_MSG = '<div class="ok">' + m + '</div>';
+        if (r.dup) PUNCH_MSG += '<div class="warn">你剛剛已經按過「' + esc(r.type) + '」，這次也記下來了，不用再按。</div>';
+        render();
+      })
+      .withFailureHandler(function () {
+        BUSY = false;
+        PUNCH_MSG = '<div class="err">連線失敗，打卡沒有送出，請確認網路後再按一次。</div>'; render();
+      })
+      .clockIn(getCode(), type, geo, station || '');
+  }
+  if (!navigator.geolocation) { send({ err: '這支手機不支援定位' }); return; }
+  setTimeout(function () { send({ err: 'Timeout expired' }); }, 16000);
+  navigator.geolocation.getCurrentPosition(
+    function (p) { send({ lat: p.coords.latitude, lng: p.coords.longitude, acc: Math.round(p.coords.accuracy) }); },
+    function (e) { send({ err: e && e.message ? e.message : '定位失敗' }); },
+    { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+}
+
+function prepHtml() {
+  var P = DATA.prep;
+  if (!P || P.err) return '<div class="card"><h3>🍱 備餐數量</h3><div class="muted">' + esc(P ? P.err : '讀取失敗') + '</div></div>';
+  if (!P.dates.length) return '';
+  var tabs = '<div class="tabs">' + P.dates.map(function (x, i) {
+    return '<button class="' + (i === PREP_I ? 'on' : '') + '" onclick="PREP_I=' + i + ';render()">' + (x.d === DATA.today ? '今天 ' : '') + md(x.d) + '</button>';
+  }).join('') + '</div>';
+  var day = P.dates[PREP_I], h = '';
+  if (day.stall) {
+    var s = day.stall;
+    if (!s.station) h += '<div class="muted" style="margin-bottom:10px">這天沒有排你擺攤。</div>';
+    else if (!s.qty) h += '<div style="margin-bottom:10px"><b>' + esc(s.station) + '</b>　<span class="muted">還沒排好，晚點再看。</span></div>';
+    else {
+      var tot = s.qty.reduce(function (a, b) { return a + (b || 0); }, 0);
+      h += '<div style="margin-bottom:6px"><b>🚇 ' + esc(s.station) + '</b>　<span class="muted">共 ' + tot + ' 份</span></div><table><thead><tr><th>品項</th><th>份數</th></tr></thead><tbody>' +
+        P.items.map(function (it, i) { return '<tr><td>' + esc(it) + '</td><td>' + nb(s.qty[i]) + '</td></tr>'; }).join('') + '</tbody></table>';
+    }
+  }
+  if (day.kitchen) {
+    var k = day.kitchen;
+    if (day.stall) h += '<div style="height:14px"></div>';
+    if (!k.ready) h += '<div><b>🍳 製餐總表</b>　<span class="muted">還沒排好，晚點再看。</span></div>';
+    else {
+      h += '<div style="margin-bottom:6px"><b>🍳 製餐總表</b>' + (k.task ? '　<span class="tag k">' + esc(k.task) + '</span>' : '') + '</div><div class="scroll"><table><thead><tr><th>品項</th>' +
+        k.stations.map(function (s) { return '<th>' + esc(s.name) + '</th>'; }).join('') + '<th>合計</th><th>第一波</th><th>第二波</th></tr></thead><tbody>' +
+        P.items.map(function (it, i) {
+          return '<tr><td>' + esc(it) + '</td>' + k.stations.map(function (s) { return '<td>' + nb(s.qty[i]) + '</td>'; }).join('') +
+            '<td><b>' + k.total[i] + '</b></td><td>' + nb(k.wave1[i]) + '</td><td>' + k.wave2[i] + '</td></tr>';
+        }).join('') +
+        '<tr class="tot"><td>合計</td>' + k.stations.map(function (s) { return '<td>' + s.qty.reduce(function (a, b) { return a + (b || 0); }, 0) + '</td>'; }).join('') +
+        '<td>' + k.total.reduce(function (a, b) { return a + b; }, 0) + '</td><td>' + k.wave1.reduce(function (a, b) { return a + (b || 0); }, 0) + '</td><td>' + k.wave2.reduce(function (a, b) { return a + b; }, 0) + '</td></tr>' +
+        '</tbody></table></div>';
+    }
+  }
+  if (!h) h = '<div class="muted">班表上找不到你的名字，請跟知言確認。</div>';
+  return '<div class="card"><h3>🍱 備餐數量</h3>' + tabs + h + '</div>';
+}
+
+function linkCard(title, url, label, color, how) {
+  return '<div class="card"><h3>' + title + '</h3>' +
+    (how ? '<div class="how">' + esc(how) + '</div>' : '') +
+    (url ? '<a class="btn ' + color + '" href="' + esc(url) + '" target="_blank" rel="noopener">' + label + '</a>' : '<div class="muted">連結還沒設定。</div>') + '</div>';
+}
+
+function payHtml() {
+  var P = DATA.pay;
+  var h = '<div class="card"><h3>💰 我的薪水（只有你看得到）</h3>';
+  if (!P || !P.enabled) return h + '<div class="muted">1/1 起開放。</div></div>';
+  if (P.err) return h + '<div class="muted">' + esc(P.err) + '</div></div>';
+  var L = P.plan, m = Number(P.hours[0].ym.slice(5));
+  if (L) {
+    var pct = L.planH > 0 ? Math.min(100, Math.round(L.doneH / L.planH * 100)) : 0;
+    h += '<div><b>' + m + ' 月進度</b>　<span class="muted">已完成 ' + L.doneH + ' / 預計 ' + L.planH + ' 小時</span></div>' +
+      '<div class="bar"><i style="width:' + pct + '%"></i></div>' +
+      '<div class="muted">' + (L.planH > L.doneH ? '還有 ' + L.left + ' 個班，大約 ' + Math.round((L.planH - L.doneH) * 10) / 10 + ' 小時，加油！' : '這個月的班都上完了 🎉') + '</div>';
+    if (L.wage) {
+      h += '<div class="stat"><div><span class="muted">已經賺到</span><b>$' + money(L.earned) + '</b></div>' +
+        '<div><span class="muted">做滿這個月</span><b>$' + money(L.planPay) + '</b></div></div>';
+      h += '</div><div class="card"><h3>🎁 這些錢可以換成…</h3>' +
+        '<div class="seg"><button class="' + (FUN_MODE === 'earned' ? 'on' : '') + '" onclick="FUN_MODE=\'earned\';render()">已經賺到的</button>' +
+        '<button class="' + (FUN_MODE === 'plan' ? 'on' : '') + '" onclick="FUN_MODE=\'plan\';render()">做滿這個月</button></div>' +
+        funHtml(FUN_MODE === 'plan' ? L.planPay : L.earned, L.wage, P.fun || { items: [], rail: [] });
+    } else h += '<div class="muted" style="margin-top:8px">還沒設定時薪，所以先只顯示時數。</div>';
+    h += '<p class="muted">用打卡時數 × 時薪' + (L.allow ? '，加上交通津貼' : '') + '先估的，實際以薪資單為準；換算的價格都是大概的。</p>';
+  }
+  h += '</div><div class="card"><h3>📄 時數和薪資單</h3>';
+  h += P.hours.map(function (x) {
+    var mm = Number(x.ym.slice(5));
+    return '<div class="row"><span>' + mm + ' 月工作時數<br><span class="muted">' + x.n + ' 天</span></span><span class="big">' + x.h + ' <span class="muted">小時</span></span></div>';
+  }).join('');
+  if (!P.slips.length) h += '<div class="muted" style="margin-top:8px">還沒有結算好的薪資。</div>';
+  P.slips.forEach(function (s, i) {
+    var mm = Number(s.ym.slice(5));
+    var body = s.fields.map(function (f) { return '<div class="row"><span>' + esc(f.k) + '</span><span>' + (f.k === '應領款項合計' ? '<b>$' + esc(f.v) + '</b>' : esc(f.v)) + '</span></div>'; }).join('');
+    h += i === 0 ? '<div style="margin-top:8px"><b>' + mm + ' 月薪資</b></div>' + body
+                 : '<details><summary>' + mm + ' 月薪資</summary>' + body + '</details>';
+  });
+  return h + '</div>';
+}
+
+function hrs(n) { return n < 1 ? '不到 1' : String(Math.ceil(n)); }
+function funHtml(cash, wage, F) {
+  var h = '';
+  F.items.forEach(function (x) {
+    var n = cash / x.price;
+    h += '<div class="fun">';
+    if (n >= 1) {
+      var k = Math.floor(n);
+      h += '<div>' + esc(x.icon) + ' ' + esc(x.name) + '　<span class="n">' + money(k) + '</span> ' + esc(x.unit) + '</div>' +
+        '<div class="icons">' + new Array(Math.min(k, 12) + 1).join(x.icon || '⭐') + (k > 12 ? ' …' : '') + '</div>';
+      h += '<div class="muted">再上 ' + hrs((x.price * (k + 1) - cash) / wage) + ' 小時就多 1 ' + esc(x.unit) + '</div>';
+    } else {
+      h += '<div>' + esc(x.icon) + ' ' + esc(x.name) + '　<span class="n">' + Math.floor(n * 100) + '%</span></div>' +
+        '<div class="bar"><i style="width:' + Math.floor(n * 100) + '%"></i></div>' +
+        '<div class="muted">再上 ' + hrs((x.price - cash) / wage) + ' 小時就有 1 ' + esc(x.unit) + '</div>';
+    }
+    h += '</div>';
+  });
+  var R = F.rail;
+  if (R.length) {
+    var at = -1; R.forEach(function (s, i) { if (s.price <= cash) at = i; });
+    h += '<div class="fun"><div>🚆 從台北坐台鐵自強號，' +
+      (at < 0 ? '還坐不到 ' + esc(R[0].name) : at === R.length - 1 ? '最遠的' + esc(R[at].name) + '都到得了 🎉' + (cash >= R[at].price * 2 ? ' 還能來回 <span class="n">' + Math.floor(cash / (R[at].price * 2)) + '</span> 趟' : '') : '可以一路坐到 <span class="n">' + esc(R[at].name) + '</span>') + '</div>';
+    h += '<div class="rail"><div class="st on"><i></i>台北</div>' + R.map(function (s, i) {
+      return '<div class="ln' + (i <= at ? ' on' : '') + '"></div><div class="st' + (i < at ? ' on' : i === at ? ' on at' : '') + '"><i></i>' + esc(s.name) + '</div>';
+    }).join('') + '</div>';
+    if (at < R.length - 1) h += '<div class="muted">再上 ' + hrs((R[at + 1].price - cash) / wage) + ' 小時就能坐到' + esc(R[at + 1].name) + '（單程全票 $' + money(R[at + 1].price) + '）</div>';
+    h += '</div>';
+  }
+  return h || '<div class="muted">換算清單是空的。</div>';
+}
+
+(function start() {
+  var c = getCode();
+  if (c) load(c, false); else showLogin('');
+})();
+</script>
+</body>
+</html>
