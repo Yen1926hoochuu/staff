@@ -7,6 +7,7 @@
 <script>
 // 資料從公司的 Apps Script 拿，不經過 Google 登入，手機登入幾個 Google 帳號都能開。
 var API_URL = 'https://script.google.com/macros/s/AKfycbx-HneawCojMmliOdiOMV8V9t05V3__GhDxBNCow83r_hloNuSua2pLef0eaKGOUougig/exec';
+var BOSS_URL = 'boss.html';   // 老闆、管理者登入後直接打開老闆面板
 (function () {
   function call(fn, args, ok, fail) {
     fetch(API_URL, { method: 'POST', body: JSON.stringify({ fn: fn, args: args }), redirect: 'follow', credentials: 'omit' })
@@ -19,7 +20,7 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbx-HneawCojMmliOdiOMV8V9t
       withSuccessHandler: function (f) { ok = f; return o; },
       withFailureHandler: function (f) { fail = f; return o; }
     };
-    ['getMyPage', 'clockIn'].forEach(function (fn) {
+    ['getMyPage', 'clockIn', 'submitReport', 'submitVoice', 'voiceList', 'voiceSet'].forEach(function (fn) {
       o[fn] = function () { call(fn, Array.prototype.slice.call(arguments), ok, fail); };
     });
     return o;
@@ -106,6 +107,15 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbx-HneawCojMmliOdiOMV8V9t
   .tile.t-report { background:linear-gradient(135deg,#FF9F0A,#FF7A00); }
   .tile.t-pay { background:linear-gradient(135deg,#BF5AF2,#8E44D9); }
   .tile.t-prep { background:linear-gradient(135deg,#0A84FF,#0060DF); }
+  .tile.t-voice { background:linear-gradient(135deg,#FF375F,#D70015); grid-column:1 / -1; min-height:90px; }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; margin-top:6px; }
+  .chip { border:1px solid #C7C7CC; background:#fff; border-radius:16px; padding:6px 12px; font-size:15px; font-family:inherit; color:#1C1C1E; }
+  .chip.on { background:#007AFF; border-color:#007AFF; color:#fff; }
+  .fb { border-bottom:1px solid var(--line); padding:10px 0; }
+  .card.fb { border-bottom:none; padding:14px 16px; }
+  .fb .rp { background:#F2F2F7; border-radius:10px; padding:8px 10px; margin-top:6px; font-size:15px; }
+  .st { font-size:12px; border-radius:8px; padding:2px 8px; }
+  .st.new { background:#FDECEC; color:#b3261e; } .st.doing { background:#FFF4D6; color:#8a5a00; } .st.done { background:#E6F7EA; color:#1d7a35; }
   .back { background:none; border:none; color:var(--blue); font-size:17px; padding:6px 0; margin:0 0 8px; }
   .bar { height:14px; background:#EDE7F6; border-radius:7px; overflow:hidden; margin:8px 0 4px; }
   .bar i { display:block; height:100%; background:linear-gradient(90deg,#BF5AF2,#FF6FB5); border-radius:7px; }
@@ -127,6 +137,12 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbx-HneawCojMmliOdiOMV8V9t
   .rail .st.at i { width:18px; height:18px; border-radius:9px; background:#FF3B30; box-shadow:0 0 0 3px #FFD6D3; }
   .rail .ln { flex:0 0 10px; height:3px; background:#D1D1D6; margin-bottom:16px; }
   .rail .ln.on { background:#0A84FF; }
+  .stalls { display:grid; grid-template-columns:1fr 1fr; gap:0 8px; }
+  .btn.st.on { border:2px solid #34C759; background:#E6F7EA; font-weight:700; }
+  input.num { width:110px; padding:10px; border:1px solid #D1D1D6; border-radius:8px; font-size:18px; text-align:right; background:#F9F9F9; font-weight:700; color:var(--blue); font-family:inherit; }
+  textarea { width:100%; height:90px; padding:12px; border:1px solid #D1D1D6; border-radius:8px; font-size:16px; font-family:inherit; resize:none; }
+  .totalbox { background:#1C1C1E; color:#fff; padding:18px; border-radius:12px; text-align:center; margin:4px 0 4px; font-size:15px; }
+  .totalbox .tv { font-size:32px; color:#FFD60A; font-weight:700; margin-top:4px; }
 </style>
 </head>
 <body>
@@ -172,9 +188,11 @@ function load(code, fromLogin) {
         return;
       }
       setCode(code);
+      if (res.boss && window.BOSS_URL && !/[?&]me=1/.test(location.search)) { location.replace(BOSS_URL); return; }
       DATA = res;
       var ds = (res.prep && res.prep.dates) || [];
       PREP_I = res.hour >= 12 && ds.length > 1 ? 1 : 0;
+      if (/[?&]v=voice/.test(location.search)) { VIEW = 'voice'; if (res.boss) { vbLoad(); return; } }
       render();
     })
     .withFailureHandler(function () {
@@ -184,7 +202,7 @@ function load(code, fromLogin) {
     .getMyPage(code);
 }
 
-function logout() { VIEW = ''; setCode(''); DATA = null; PUNCH_MSG = ''; PICK = ''; CAL_M = 0; SEL_D = ''; showLogin(''); }
+function logout() { VIEW = ''; REP = null; VO = null; VB = null; setCode(''); DATA = null; PUNCH_MSG = ''; PICK = ''; CAL_M = 0; SEL_D = ''; showLogin(''); }
 
 function render() {
   var D = DATA, h;
@@ -192,24 +210,32 @@ function render() {
   if (VIEW) {
     h = '<button class="back" onclick="goHome()">‹ 回首頁</button>';
     if (VIEW === 'clock') h += D.clock && D.clock.enabled ? clockHtml() : linkCard('⏰ 打卡', D.clockUrl, '打開打卡頁面', 'green', D.clockHow);
-    else if (VIEW === 'report') h += linkCard('📝 每日報表', D.reportUrl, '填今天的報表', 'orange', D.reportHow);
+    else if (VIEW === 'report') h += reportHtml();
     else if (VIEW === 'pay') h += payHtml();
+    else if (VIEW === 'voice') h += voiceHtml();
     else if (VIEW === 'prep') h += prepHtml() || '<div class="card"><h3>🍱 備餐數量</h3><div class="muted">最近沒有備餐資料。</div></div>';
     document.getElementById('app').innerHTML = h + foot;
     return;
   }
   h = '<div class="top"><h1>' + esc(D.name) + ' 你好</h1><button onclick="logout()">登出</button></div>';
   if (D.announce) h += '<div class="ann">📢 ' + esc(D.announce) + '</div>';
+  if (D.boss && window.BOSS_URL) h += '<a class="btn" style="margin:0 0 12px;background:linear-gradient(135deg,#1C1C1E,#48484A)" href="' + BOSS_URL + '">📊 打開老闆面板</a>';
   h += schedHtml() + '<div class="tiles">' +
     tile('clock', '⏰', '打卡', clockSub()) +
-    tile('report', '📝', '每日報表', '填今天的報表') +
+    tile('report', '📝', '每日報表', D.reportSent ? '已送出 ' + D.reportSent : '填今天的報表') +
     tile('pay', '💰', '我的薪水', paySub()) +
-    tile('prep', '🍱', '備餐數量', '看要準備幾份') + '</div>';
+    tile('prep', '🍱', '備餐數量', '看要準備幾份') +
+    tile('voice', '📮', '建議與問題', voiceSub()) + '</div>';
   document.getElementById('app').innerHTML = h + foot;
 }
 
 function tile(v, ic, title, sub) {
   return '<button class="tile t-' + v + '" onclick="go(\'' + v + '\')"><span class="ic">' + ic + '</span><span><b>' + title + '</b><small>' + esc(sub) + '</small></span></button>';
+}
+function voiceSub() {
+  var V = DATA.voice || {};
+  if (DATA.boss && V.open) return V.open + ' 則員工回饋還沒處理';
+  return '備餐建議、反應問題';
 }
 function clockSub() {
   var C = DATA.clock;
@@ -406,6 +432,165 @@ function prepHtml() {
   }
   if (!h) h = '<div class="muted">班表上找不到你的名字，請跟知言確認。</div>';
   return '<div class="card"><h3>🍱 備餐數量</h3>' + tabs + h + '</div>';
+}
+
+// ── 每日報表（直接送進公司的報表，不用再開 Google 表單網址）──
+var REP = null;
+function repInit() {
+  if (!REP) REP = { stall: (DATA.report && DATA.report.guess) || '', bal: {}, cash: {}, vouch: {}, note: '', msg: '', busy: false, done: '' };
+}
+function repTotal() {
+  var t = 0; ((DATA.report && DATA.report.cash) || []).forEach(function (c) { t += (Number(REP.cash[c]) || 0) * c; }); return t;
+}
+function repSet(kind, k, v) {
+  v = String(v || '').replace(/[^0-9]/g, '').slice(0, 5);
+  REP[kind][k] = v;
+  if (kind === 'cash') { var e = document.getElementById('rep-total'); if (e) e.textContent = money(repTotal()); }
+}
+function repStall(s) { if (REP.busy) return; REP.stall = s; REP.msg = ''; render(); }
+function repRow(kind, k, label) {
+  var v = REP[kind][k] || '';
+  return '<div class="row"><span>' + esc(label) + '</span><input class="num" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="5" placeholder="0" value="' + esc(v) + '" oninput="repSet(\'' + kind + '\',\'' + esc(k) + '\',this.value)"></div>';
+}
+function reportHtml() {
+  repInit();
+  var R = DATA.report || { stalls: [], items: [], cash: [], vouch: [] };
+  var h = '<div class="card"><h3>📝 每日報表</h3><div class="muted" style="margin-bottom:8px">填寫人：' + esc(DATA.name) + '</div>';
+  if (REP.done) h += REP.done;
+  h += '<div><b>今天在哪一站？</b></div><div class="stalls">' + R.stalls.map(function (s) {
+    return '<button class="btn st' + (s === REP.stall ? ' on' : '') + '" onclick="repStall(\'' + esc(s) + '\')">' + esc(s) +
+      (s === R.guess ? '<small>班表上的站</small>' : '') + '</button>';
+  }).join('') + '</div></div>';
+  h += '<div class="card"><h3>🍱 品項剩幾個</h3>' + R.items.map(function (k) { return repRow('bal', k, k === '茶葉蛋' ? '🥚 茶葉蛋' : k); }).join('') + '</div>';
+  h += '<div class="card"><h3>💵 現金有幾張／幾個</h3>' + R.cash.map(function (c) { return repRow('cash', c, c + ' 元'); }).join('') + '</div>';
+  h += '<div class="card"><h3>🧾 發票剩幾張</h3>' + R.vouch.map(function (c) { return repRow('vouch', c, c + ' 元'); }).join('') + '</div>';
+  h += '<div class="card"><h3>📝 備註（贈送、特殊狀況）</h3><textarea id="rep-note" maxlength="300" placeholder="可以不填" oninput="REP.note=this.value">' + esc(REP.note) + '</textarea></div>';
+  h += '<div class="totalbox">今天現金合計<div class="tv">$ <span id="rep-total">' + money(repTotal()) + '</span></div></div>';
+  h += REP.msg;
+  h += '<button class="btn green" onclick="repSend()"' + (REP.busy ? ' disabled' : '') + '>' + (REP.busy ? '送出中…' : '送出今天的報表') + '</button>';
+  return h;
+}
+function repSend() {
+  if (REP.busy) return;
+  if (!REP.stall) { REP.msg = '<div class="err">請先選今天在哪一站。</div>'; render(); window.scrollTo(0, 0); return; }
+  REP.busy = true; REP.msg = ''; render();
+  google.script.run
+    .withSuccessHandler(function (r) {
+      REP.busy = false;
+      if (!r || !r.ok) {
+        if (r && r.auth) { setCode(''); showLogin(r.msg); return; }
+        REP.msg = '<div class="err">報表沒有送出：' + esc(r ? r.msg : '請再按一次') + '</div>'; render(); return;
+      }
+      var m = '✅ ' + esc(r.time) + ' ' + esc(r.stall) + ' 的報表送出了，現金合計 $' + money(r.total) + '。';
+      REP = { stall: r.stall, bal: {}, cash: {}, vouch: {}, note: '', msg: '', busy: false,
+              done: '<div class="ok">' + m + (r.again ? '<br>今天這一站之前已經有人送過一筆，這筆也記下來了。如果是不小心重複送，請跟知言說。' : '') + '</div>' };
+      DATA.reportSent = r.time + ' ' + r.stall;
+      render(); window.scrollTo(0, 0);
+    })
+    .withFailureHandler(function () {
+      REP.busy = false;
+      REP.msg = '<div class="err">連線失敗，報表沒有送出，請確認網路後再按一次。</div>'; render();
+    })
+    .submitReport(getCode(), { stall: REP.stall, bal: REP.bal, cash: REP.cash, vouch: REP.vouch, note: REP.note });
+}
+
+// ── 建議與問題（備餐建議、反應問題；老闆和管理者在這裡看全部並回覆）──
+var VO = null, VB = null;
+function voInit() {
+  if (!VO) VO = { kind: '', topic: '', stall: '', text: '', msg: '', busy: false };
+}
+function voKind(k) { if (VO.busy) return; VO.kind = k; VO.topic = ''; VO.msg = ''; render(); }
+function voTopic(t) { if (VO.busy) return; VO.topic = VO.topic === t ? '' : t; render(); }
+function voStall(s) { if (VO.busy) return; VO.stall = VO.stall === s ? '' : s; render(); }
+function voiceHtml() {
+  voInit();
+  var V = DATA.voice || { kinds: {}, mine: [] }, h = '';
+  if (DATA.boss) h += '<div class="seg"><button class="' + (VB ? '' : 'on') + '" onclick="VB=null;render()">我要寫</button><button class="' + (VB ? 'on' : '') + '" onclick="vbLoad()">全部回饋' + (V.open ? '（' + V.open + ' 則未處理）' : '') + '</button></div>';
+  if (DATA.boss && VB) return h + inboxHtml();
+  h += '<div class="card"><h3>📮 建議與問題</h3><div class="muted" style="margin-bottom:8px">備餐覺得太多、太少，或是工作上遇到問題，都可以寫在這裡。知言和主管會看到並回覆你。</div>' +
+    '<div class="seg">' + Object.keys(V.kinds).map(function (k) {
+      return '<button class="' + (k === VO.kind ? 'on' : '') + '" onclick="voKind(\'' + esc(k) + '\')">' + (k === '備餐建議' ? '🍱 ' : '🙋 ') + esc(k) + '</button>';
+    }).join('') + '</div>';
+  if (VO.kind) {
+    h += '<div><b>' + (VO.kind === '備餐建議' ? '哪個品項？' : '關於什麼？') + '</b> <span class="muted">（可不選）</span></div><div class="chips">' +
+      (V.kinds[VO.kind] || []).map(function (t) { return '<button class="chip' + (t === VO.topic ? ' on' : '') + '" onclick="voTopic(\'' + esc(t) + '\')">' + esc(t) + '</button>'; }).join('') + '</div>';
+    h += '<div style="margin-top:10px"><b>哪一站？</b> <span class="muted">（可不選）</span></div><div class="chips">' +
+      ((DATA.report && DATA.report.stalls) || []).map(function (s) { return '<button class="chip' + (s === VO.stall ? ' on' : '') + '" onclick="voStall(\'' + esc(s) + '\')">' + esc(s) + '</button>'; }).join('') + '</div>';
+    h += '<div style="margin-top:10px"><b>內容</b></div><textarea id="vo-text" maxlength="500" placeholder="' + (VO.kind === '備餐建議' ? '例如：排骨最近常賣完，週一可以多 5 份' : '例如：板橋站的保溫箱蓋子壞了') + '" oninput="VO.text=this.value">' + esc(VO.text) + '</textarea>';
+    h += VO.msg + '<button class="btn green" onclick="voSend()"' + (VO.busy ? ' disabled' : '') + '>' + (VO.busy ? '送出中…' : '送出') + '</button>';
+  } else h += VO.msg;
+  h += '</div>';
+  if (V.mine && V.mine.length) {
+    h += '<div class="card"><h3>我最近寫的</h3>' + V.mine.map(function (x) {
+      return '<div class="fb"><div class="muted">' + esc(x.time) + '・' + esc(x.kind) + (x.topic ? '・' + esc(x.topic) : '') + ' <span class="st ' + stCls(x.state) + '">' + esc(x.state) + '</span></div>' +
+        '<div>' + esc(x.text) + '</div>' + (x.reply ? '<div class="rp">💬 ' + esc(x.by || '回覆') + '：' + esc(x.reply) + '</div>' : '') + '</div>';
+    }).join('') + '</div>';
+  }
+  return h;
+}
+function stCls(s) { return s === '已處理' ? 'done' : s === '處理中' ? 'doing' : 'new'; }
+function voSend() {
+  if (VO.busy) return;
+  if ((VO.text || '').trim().length < 2) { VO.msg = '<div class="err">請寫一下內容。</div>'; render(); return; }
+  VO.busy = true; VO.msg = ''; render();
+  google.script.run
+    .withSuccessHandler(function (r) {
+      VO.busy = false;
+      if (!r || !r.ok) {
+        if (r && r.auth) { setCode(''); showLogin(r.msg); return; }
+        VO.msg = '<div class="err">沒有送出：' + esc(r ? r.msg : '請再按一次') + '</div>'; render(); return;
+      }
+      if (DATA.voice) DATA.voice.mine = r.mine || DATA.voice.mine;
+      VO = { kind: '', topic: '', stall: VO.stall, text: '', busy: false, msg: '<div class="ok">✅ ' + esc(r.time) + ' 送出了，謝謝你！有回覆會顯示在下面。</div>' };
+      render(); window.scrollTo(0, 0);
+    })
+    .withFailureHandler(function () { VO.busy = false; VO.msg = '<div class="err">連線失敗，沒有送出，請確認網路後再按一次。</div>'; render(); })
+    .submitVoice(getCode(), { kind: VO.kind, topic: VO.topic, stall: VO.stall, text: VO.text });
+}
+function vbLoad() {
+  VB = { rows: null, msg: '', open: {}, f: '未完成' }; render();
+  google.script.run
+    .withSuccessHandler(function (r) {
+      if (!r || !r.ok) { if (r && r.auth) { setCode(''); showLogin(r.msg); return; } VB.msg = '<div class="err">' + esc(r ? r.msg : '讀取失敗') + '</div>'; VB.rows = []; render(); return; }
+      VB.rows = r.rows; VB.states = r.states;
+      if (DATA.voice) DATA.voice.open = r.rows.filter(function (x) { return x.state === '未處理'; }).length;
+      render();
+    })
+    .withFailureHandler(function () { VB.msg = '<div class="err">連線失敗，請重新整理。</div>'; VB.rows = []; render(); })
+    .voiceList(getCode());
+}
+function inboxHtml() {
+  if (!VB.rows) return '<div class="card muted">讀取中…</div>';
+  var rows = VB.rows.filter(function (x) { return VB.f === '全部' || (VB.f === '未完成' ? x.state !== '已處理' : x.kind === VB.f); });
+  var h = VB.msg + '<div class="chips" style="margin-bottom:10px">' + ['未完成', '備餐建議', '反應問題', '全部'].map(function (f) {
+    return '<button class="chip' + (f === VB.f ? ' on' : '') + '" onclick="VB.f=\'' + f + '\';render()">' + f + '</button>';
+  }).join('') + '</div>';
+  if (!rows.length) return h + '<div class="card muted">這裡目前沒有回饋。</div>';
+  return h + rows.map(function (x) {
+    var i = VB.rows.indexOf(x);
+    return '<div class="card fb"><div class="muted">' + esc(x.time) + '・<b>' + esc(x.name) + '</b>' + (x.stall ? '・' + esc(x.stall) : '') + '</div>' +
+      '<div style="margin:4px 0"><span class="tag">' + esc(x.kind) + '</span>' + (x.topic ? ' <span class="tag k">' + esc(x.topic) + '</span>' : '') + ' <span class="st ' + stCls(x.state) + '">' + esc(x.state) + '</span></div>' +
+      '<div style="white-space:pre-wrap">' + esc(x.text) + '</div>' +
+      (x.reply ? '<div class="rp">💬 ' + esc(x.by || '') + '：' + esc(x.reply) + '</div>' : '') +
+      (VB.open[i] ? '<textarea id="vb-r' + i + '" maxlength="500" placeholder="回覆（員工看得到）">' + esc(x.reply) + '</textarea>' +
+        '<div class="seg">' + VB.states.map(function (s) { return '<button onclick="vbSave(' + i + ',\'' + s + '\')">存成「' + s + '」</button>'; }).join('') + '</div>'
+        : '<button class="btn st" onclick="VB.open[' + i + ']=1;render()">回覆／改狀態</button>') + '</div>';
+  }).join('');
+}
+function vbSave(i, state) {
+  var x = VB.rows[i], t = document.getElementById('vb-r' + i);
+  var reply = t ? t.value : x.reply;
+  VB.msg = '<div class="muted">儲存中…</div>'; render();
+  google.script.run
+    .withSuccessHandler(function (r) {
+      if (!r || !r.ok) { if (r && r.auth) { setCode(''); showLogin(r.msg); return; } VB.msg = '<div class="err">沒有存到：' + esc(r ? r.msg : '') + '</div>'; render(); return; }
+      x.state = state; x.reply = reply; x.by = DATA.name; delete VB.open[i];
+      VB.msg = '<div class="ok">✅ 已存成「' + esc(state) + '」</div>';
+      if (DATA.voice) DATA.voice.open = VB.rows.filter(function (y) { return y.state === '未處理'; }).length;
+      render();
+    })
+    .withFailureHandler(function () { VB.msg = '<div class="err">連線失敗，沒有存到。</div>'; render(); })
+    .voiceSet(getCode(), x.row, x.time, state, reply);
 }
 
 function linkCard(title, url, label, color, how) {
