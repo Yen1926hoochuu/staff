@@ -1,0 +1,1667 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta name="robots" content="noindex, nofollow">
+<script>
+// 老闆面板：用員工入口登入的代碼（身分是老闆或管理者）向公司的 Apps Script 讀表，
+// 不經過 Google 登入，誰的手機或電腦都打得開。
+var API_URL = 'https://script.google.com/macros/s/AKfycbx-HneawCojMmliOdiOMV8V9t05V3__GhDxBNCow83r_hloNuSua2pLef0eaKGOUougig/exec';
+var STAFF_KEY = 'staffCode';
+function staffCode() { try { return localStorage.getItem(STAFF_KEY) || ''; } catch (e) { return ''; } }
+function backToLogin() { try { localStorage.removeItem(STAFF_KEY); } catch (e) {} location.replace('./'); }
+if (!staffCode()) location.replace('./');
+</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>初二早餐｜捷運系統老闆面板</title>
+<meta name="claude:search" content="好初捷運組的早餐攤位管理者介面，可看營收衝刺、備餐建議、每月損益與排班，並集中常用連結與檔案。排班頁從 Google Sheet 讀取整月班表，擺攤組以站別區分、製餐組以工作內容區分，整月班表可點開放大縮放。">
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap');
+  * { margin:0; padding:0; box-sizing:border-box; }
+  :root {
+    --bg: #f0f4ff;
+    --card: #ffffff;
+    --border: #d4deff;
+    --text: #2d3561;
+    --sub: #8892c8;
+    --green: #2ed87a;
+    --blue: #4f8ef7;
+    --orange: #ff9f43;
+    --purple: #a855f7;
+    --red: #ff6b6b;
+    --yellow: #ffd93d;
+    --lego-shadow: 4px 4px 0px;
+  }
+  body {
+    font-family: 'Nunito', 'PingFang TC', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+  }
+
+  /* ── HEADER ── */
+  .header {
+    background: #2d3561;
+    padding: 14px 24px;
+    display: flex; align-items: center; justify-content: space-between;
+    position: sticky; top: 0; z-index: 100;
+    box-shadow: 0 4px 0 #1a1f3a;
+  }
+  .logo { font-size: 22px; font-weight: 900; color: #fff; letter-spacing: -0.5px; display:flex; align-items:center; gap:10px; }
+  .logo-emoji { font-size:28px; }
+  .logo span { color: var(--yellow); }
+  .badge { background: var(--yellow); color: #2d3561; font-size:11px; padding:4px 10px; border-radius:20px; font-weight:800; }
+  .header-right { display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:flex-end; }
+  .last-updated { font-size:12px; color:#8892c8; }
+  .refresh-btn {
+    background: var(--yellow); color: #2d3561;
+    border: none; padding: 7px 16px; border-radius: 10px;
+    font-size:13px; font-weight:800; cursor:pointer;
+    box-shadow: 0 4px 0 #c8a200;
+    transition: all 0.1s;
+  }
+  .refresh-btn:active { transform: translateY(2px); box-shadow: 0 2px 0 #c8a200; }
+
+  /* ── NAV ── */
+  .nav {
+    background: #fff;
+    border-bottom: 3px solid var(--border);
+    padding: 0 20px;
+    display: flex; gap: 4px;
+    overflow-x: auto;
+  }
+  .nav-tab {
+    padding: 12px 16px; font-size:13px; font-weight:800;
+    color: var(--sub); cursor:pointer;
+    border-bottom: 4px solid transparent;
+    white-space:nowrap; transition:all 0.15s;
+    border-radius: 8px 8px 0 0;
+  }
+  .nav-tab:hover { color: var(--text); background: #f5f7ff; }
+  .nav-tab.active { color: var(--blue); border-bottom-color: var(--blue); background: #eef3ff; }
+
+  /* ── MAIN ── */
+  .main { padding:24px; max-width:1200px; margin:0 auto; }
+  .tab-content { display:none; }
+  .tab-content.active { display:block; }
+
+  /* ── SECTION TITLE ── */
+  .section-title {
+    font-size:13px; font-weight:900; color: var(--sub);
+    text-transform:uppercase; letter-spacing:1.5px;
+    margin: 28px 0 14px; display:flex; align-items:center; gap:8px;
+  }
+  .section-title:first-child { margin-top:0; }
+  .section-title::before { content:''; display:block; width:4px; height:16px; background:var(--blue); border-radius:2px; }
+
+  /* ── TABLE ── */
+  table { width:100%; border-collapse:collapse; }
+  th { font-size:11px; font-weight:900; color:var(--sub); text-transform:uppercase; letter-spacing:0.8px; padding:12px 20px; text-align:left; border-bottom:2px solid var(--border); background:#f8f9ff; }
+  td { padding:12px 20px; font-size:13px; color:var(--text); border-bottom:1px solid var(--border); font-weight:700; }
+  tr:last-child td { border-bottom:none; }
+  tr:hover td { background:#f0f4ff; }
+
+  @media (max-width:768px) {
+    .main { padding:12px; }
+    .nav { padding:0 8px; }
+    .nav-tab { padding:10px 10px; font-size:12px; }
+    table { font-size:12px; }
+    th, td { padding:8px 10px; }
+    .section-title { font-size:12px; }
+  }
+
+  /* ── 整月班表 ── */
+  .mo-wrap { margin-top:22px; }
+  .mo-card { background:#fff; border:3px solid var(--text); border-radius:16px; padding:16px 18px; margin-bottom:18px; box-shadow:4px 4px 0 var(--text); cursor:zoom-in; position:relative; }
+  .mo-hd { display:flex; justify-content:space-between; align-items:baseline; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
+  .mo-title { font-size:17px; font-weight:900; color:var(--text); }
+  .mo-sub { font-size:13px; color:var(--sub); font-weight:700; margin-left:8px; }
+  .mo-meta { font-size:11px; color:var(--sub); font-weight:700; }
+  .mo-zoomhint { font-size:11px; font-weight:900; color:var(--text); background:#ffd93d; border-radius:8px; padding:3px 9px; }
+  .mo-t { width:100%; border-collapse:separate; border-spacing:0; table-layout:fixed; font-size:12px; color:var(--text); }
+  .mo-t th { font-weight:900; color:var(--sub); padding:4px 1px 6px; border-bottom:2px solid var(--border); text-align:center; font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-transform:none; letter-spacing:0; }
+  .mo-t th.dh { width:82px; text-align:left; padding-left:6px; }
+  .mo-t td { padding:2px; text-align:center; border-bottom:1px solid #eef1fb; height:22px; }
+  .mo-t td.d { text-align:left; padding-left:6px; color:var(--sub); font-weight:700; white-space:nowrap; }
+  .mo-chip { display:block; border-radius:5px; padding:2px 0; font-weight:900; font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .mo-t tr.cur td { background:#fff6cc; }
+  .mo-t tr.cur-first td { border-top:2px solid #e0b800; }
+  .mo-t tr.cur-last td { border-bottom:2px solid #e0b800; }
+  .mo-t tr.tod td { box-shadow:inset 0 2px 0 #2d3561, inset 0 -2px 0 #2d3561; }
+  .mo-t tr.tod td.d { color:var(--text); font-weight:900; }
+  .mo-t tr.sep td { border-top:2px solid #b9c3ea; }
+  .mo-t tr.sun td { background:#eeedfe; color:#3c3489; text-align:left; padding:4px 8px; font-weight:700; }
+  .mo-t tr.sun.cur td { background:#ebe6c8; }
+  .mo-lg { display:flex; flex-wrap:wrap; gap:6px 14px; margin-top:12px; font-size:12px; color:var(--sub); font-weight:700; align-items:center; }
+  .mo-lg i { display:inline-block; width:12px; height:12px; border-radius:3px; vertical-align:-2px; margin-right:5px; }
+  .mo-empty { padding:24px; text-align:center; color:var(--sub); font-weight:800; font-size:13px; }
+  @media (max-width:600px) {
+    .mo-card { padding:14px 8px 12px; }
+    .mo-t { font-size:11px; }
+    .mo-t th { font-size:11px; padding:4px 0 6px; }
+    .mo-t th.dh { width:50px; padding-left:3px; }
+    .mo-t td { padding:2px 1px; }
+    .mo-t td.d { padding-left:3px; font-size:11px; }
+    .mo-chip { font-size:11px; border-radius:4px; }
+    .mo-tlabel { display:none; }
+  }
+  #mz .mo-tlabel { display:inline; }
+  #mz .mo-t th.dh { width:82px; }
+  .mo-t td.mo-ed { cursor:pointer; }
+  .mo-t td.mo-ed:hover { outline:2px solid #4f8ef7; outline-offset:-2px; border-radius:5px; }
+  .mo-plus { color:transparent; font-weight:900; }
+  .mo-t td.mo-ed:hover .mo-plus { color:#4f8ef7; }
+  .mo-t td.mo-saving { opacity:0.45; }
+  .mo-t th.mo-tmph { color:#a05a00; background:#fff3e0; border-radius:6px 6px 0 0; }
+  .mo-t td.mo-ed:last-child { background-image:linear-gradient(#fff8ee,#fff8ee); }
+  .mo-t tr.cur td.mo-ed:last-child { background-image:none; }
+  .mo-chip.mo-temp { margin:1px 0; border:1.5px dashed rgba(0,0,0,0.25); }
+  #edit-temp-list { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; }
+  #edit-temp-list span { display:inline-flex; align-items:center; gap:6px; border-radius:8px; padding:4px 6px 4px 10px; font-size:13px; font-weight:900; }
+  #edit-temp-list button { border:none; background:rgba(0,0,0,0.12); border-radius:6px; width:26px; height:26px; cursor:pointer; font-weight:900; }
+  #edit-err { color:#d33; font-size:12px; font-weight:800; min-height:16px; margin-top:6px; }
+  .mo-edhint { font-size:11px; color:var(--sub); font-weight:700; margin-top:6px; }
+  #edit-picks { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
+  #edit-picks button { min-height:40px; padding:6px 12px; border-radius:10px; border:2px solid #2d3561; font-size:14px; font-weight:900; cursor:pointer; font-family:inherit; }
+  /* 縮放檢視 */
+  #mz { position:fixed; inset:0; z-index:10000; background:rgba(20,24,48,0.92); display:none; touch-action:none; overflow:hidden; }
+  #mz.open { display:block; }
+  #mz-stage { position:absolute; left:0; top:0; transform-origin:0 0; will-change:transform; }
+  #mz-stage .mo-card { cursor:grab; box-shadow:none; margin:0; width:760px; }
+  #mz-bar { position:absolute; top:10px; right:10px; display:flex; gap:8px; z-index:2; }
+  #mz-bar button { min-width:44px; height:44px; border-radius:12px; border:2px solid #fff; background:rgba(255,255,255,0.12); color:#fff; font-size:18px; font-weight:900; cursor:pointer; font-family:inherit; }
+  #mz-tip { position:absolute; left:0; right:0; bottom:14px; text-align:center; color:#c8d0f0; font-size:12px; font-weight:700; pointer-events:none; }
+
+  /* ── 備餐預測 ── */
+  .pp-empty { padding:28px; text-align:center; color:var(--sub); font-weight:800; }
+  .pp-bar { background:#fff; border:3px solid var(--text); border-radius:16px; box-shadow:4px 4px 0 var(--text); padding:14px 16px; display:flex; flex-wrap:wrap; gap:14px 22px; align-items:center; margin-bottom:18px; }
+  .pp-field { display:flex; flex-direction:column; gap:5px; }
+  .pp-label { font-size:11px; font-weight:900; color:var(--sub); }
+  .pp-bar input[type=date] { font:inherit; font-size:16px; font-weight:900; color:var(--text); border:3px solid var(--border); border-radius:10px; padding:6px 10px; min-height:44px; }
+  .pp-wx { display:flex; gap:6px; }
+  .pp-wx button { min-height:44px; min-width:64px; border-radius:10px; border:3px solid var(--border); background:#f6f8ff; font:inherit; font-size:14px; font-weight:900; color:var(--text); cursor:pointer; }
+  .pp-wx button.on { border-color:var(--text); background:#ffd93d; }
+  .pp-wx small { display:block; font-size:10px; color:var(--sub); font-weight:800; }
+  .pp-save { margin-left:auto; min-height:48px; padding:0 22px; border-radius:12px; border:3px solid var(--text); background:#2ed87a; color:#fff; font:inherit; font-size:15px; font-weight:900; cursor:pointer; box-shadow:0 4px 0 var(--text); }
+  .pp-save:disabled { opacity:.6; cursor:wait; }
+  .pp-state { font-size:12px; font-weight:800; color:var(--sub); width:100%; }
+  .pp-state b { color:var(--text); }
+  .pp-kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin-bottom:18px; }
+  .pp-kpi { background:#fff; border:3px solid var(--text); border-radius:14px; padding:12px 14px; }
+  .pp-kpi .k { font-size:11px; font-weight:900; color:var(--sub); }
+  .pp-kpi .v { font-size:26px; font-weight:900; color:var(--text); line-height:1.2; }
+  .pp-kpi .s { font-size:11px; font-weight:800; color:var(--sub); }
+  .pp-card { background:#fff; border:3px solid var(--text); border-radius:16px; box-shadow:4px 4px 0 var(--text); margin-bottom:18px; overflow:hidden; }
+  .pp-card-h { background:#1a1f3a; color:#ffd93d; padding:10px 16px; font-size:15px; font-weight:900; display:flex; justify-content:space-between; align-items:baseline; gap:8px; flex-wrap:wrap; }
+  .pp-card-h small { color:#a8b4e8; font-size:12px; font-weight:800; }
+  .pp-scroll { overflow-x:auto; }
+  .pp-t { width:100%; border-collapse:collapse; font-size:14px; color:var(--text); }
+  .pp-t th { font-size:12px; font-weight:900; color:var(--sub); padding:8px 8px; border-bottom:2px solid var(--border); text-align:right; white-space:nowrap; text-transform:none; letter-spacing:0; background:#f8f9ff; }
+  .pp-t th:first-child, .pp-t td:first-child { text-align:left; }
+  .pp-t td { padding:6px 8px; border-bottom:1px solid #eef1fb; text-align:right; font-weight:800; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .pp-t tr.tot td { background:#f0f4ff; font-weight:900; border-top:2px solid var(--border); }
+  .pp-t td.big { font-size:17px; font-weight:900; color:#1a7a4a; }
+  .pp-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr)); gap:0 18px; }
+  .pp-in { width:64px; min-height:38px; font:inherit; font-size:16px; font-weight:900; text-align:right; color:var(--text); border:2px solid var(--border); border-radius:8px; padding:4px 6px; background:#fff; }
+  .pp-in:focus { outline:none; border-color:#4f8ef7; }
+  .pp-in.chg { border-color:#ff9f43; background:#fff3e0; color:#a05a00; }
+  .pp-t th.pp-wkh { text-align:center; color:#8892c8; font-size:11px; }
+  .pp-t td.pp-wk { text-align:center; padding:6px 3px; }
+  .pp-wk span { display:inline-block; min-width:36px; padding:3px 4px; border-radius:6px; font-size:13px; font-weight:800; color:#5a6390; }
+  .pp-wk span.so { background:#fcebeb; color:#a32d2d; font-weight:900; }
+  .pp-wk span.na { color:#c3c9e6; }
+  .pp-sug { color:#4f8ef7; }
+  .pp-bonus { display:inline-block; margin-left:4px; font-size:10px; font-weight:900; color:#fff; background:#d33; border-radius:5px; padding:0 4px; vertical-align:2px; }
+  .pp-note { font-size:12px; color:var(--sub); font-weight:700; padding:8px 16px 12px; }
+  @media (max-width:600px) { .pp-save { width:100%; margin-left:0; } .pp-t { font-size:13px; } .pp-t th, .pp-t td { padding:6px 5px; } .pp-in { width:54px; } }
+
+  .pp-bonus.down { background:#378add; }
+  .pp-c { display:inline-block; min-width:38px; min-height:30px; padding:3px 4px; border-radius:6px; font:inherit; font-size:13px; font-weight:800; color:#5a6390; background:transparent; border:1px solid transparent; cursor:pointer; }
+  .pp-c:hover { border-color:#c3c9e6; }
+  .pp-c.so { background:#fcebeb; color:#a32d2d; font-weight:900; }
+  .pp-c.na { color:#c3c9e6; }
+  .pp-c.abn { background:#eef1fb; color:#8892c8; text-decoration:line-through; font-size:11px; }
+  .pp-t th.pp-wkh.abn { color:#c3c9e6; text-decoration:line-through; }
+  .pp-k { width:auto; }
+  .pp-kcard { width:fit-content; max-width:100%; }
+  .pp-k th, .pp-k td { text-align:center; }
+  .pp-k .kn { text-align:left; width:72px; padding-left:14px; }
+  .pp-k .ks { width:76px; color:#5a6390; }
+  .pp-k td.kt { width:76px; background:#eaf3de; color:#27500a; font-size:17px; font-weight:900; border-left:2px solid #b9c3ea; }
+  .pp-k th.kt { border-left:2px solid #b9c3ea; }
+  .pp-k .kw1 { width:84px; background:#e6f1fb; border-left:2px solid #b9c3ea; }
+  .pp-k .kw2 { width:76px; background:#faeeda; color:#633806; font-weight:900; }
+  .pp-k .kw2 .na { color:#c8a46a; font-weight:700; }
+  .pp-k tr.tot td.kw1, .pp-k tr.tot td.kw2 { font-weight:900; }
+  .pp-in.pp-w1 { width:60px; border-color:#85b7eb; }
+  .pp-in.bad { border-color:#d33; background:#fcebeb; color:#a32d2d; }
+  .pp-mini { min-height:36px; padding:0 12px; margin-left:8px; border-radius:9px; border:2px solid var(--text); background:#fff; color:var(--text); font:inherit; font-size:12px; font-weight:900; cursor:pointer; }
+  .pp-mini.ghost { border-color:var(--border); color:var(--sub); }
+  .pp-dlg { position:fixed; inset:0; background:rgba(20,24,48,.5); z-index:9990; display:flex; align-items:center; justify-content:center; padding:16px; }
+  .pp-dlg-box { background:#fff; border:3px solid var(--text); border-radius:16px; box-shadow:6px 6px 0 var(--text); padding:20px; width:min(380px,100%); }
+  .pp-dlg-t { font-size:16px; font-weight:900; color:var(--text); margin-bottom:8px; }
+  .pp-dlg-box p { font-size:13px; color:var(--sub); font-weight:700; margin:0 0 12px; }
+  .pp-txt { width:100%; min-height:44px; font:inherit; font-size:16px; border:3px solid var(--border); border-radius:10px; padding:6px 10px; margin-bottom:12px; }
+  .pp-dlg-btns { display:flex; flex-wrap:wrap; gap:8px; }
+  .pp-dlg-btns .pp-mini { margin-left:0; min-height:44px; }
+
+  /* ── 總覽＆衝刺 ── */
+  .ov-head { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:14px; }
+  .ov-head h2 { margin:0; font-size:20px; font-weight:900; color:var(--text); }
+  .ov-head .sub { font-size:12px; font-weight:800; color:var(--sub); }
+  .ov-nav { display:flex; gap:6px; margin-left:auto; }
+  .ov-nav button { min-width:44px; min-height:40px; border-radius:10px; border:3px solid var(--border); background:#fff; font:inherit; font-size:14px; font-weight:900; color:var(--text); cursor:pointer; padding:0 12px; }
+  .ov-nav button:disabled { opacity:.35; cursor:default; }
+  .ov-kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr)); gap:14px; margin-bottom:22px; }
+  .ov-kpi { background:#fff; border:3px solid var(--text); border-radius:16px; box-shadow:4px 4px 0 var(--text); padding:14px 16px; }
+  .ov-kpi .k { font-size:12px; font-weight:900; color:var(--sub); }
+  .ov-kpi .v { font-size:clamp(24px,3.2vw,32px); font-weight:900; color:var(--text); line-height:1.15; margin-top:4px; font-variant-numeric:tabular-nums; }
+  .ov-kpi .v small { font-size:13px; color:var(--sub); }
+  .ov-kpi .s { font-size:12px; font-weight:800; color:var(--sub); margin-top:4px; }
+  .ov-up { color:#1a7a4a; } .ov-dn { color:#d33; }
+  .ov-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:16px; margin-bottom:22px; }
+  .ov-st { background:#fff; border:3px solid var(--text); border-radius:16px; box-shadow:4px 4px 0 var(--text); padding:14px 16px; }
+  .ov-st-h { display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
+  .ov-st-n { font-size:16px; font-weight:900; color:var(--text); }
+  .ov-st-v { font-size:26px; font-weight:900; color:var(--text); font-variant-numeric:tabular-nums; }
+  .ov-bar { position:relative; height:26px; background:#f0f4ff; border:2px solid var(--border); border-radius:10px; overflow:hidden; margin:10px 0 8px; }
+  .ov-bar .f { position:absolute; left:0; top:0; bottom:0; border-radius:8px 0 0 8px; }
+  .ov-bar .p { position:absolute; left:0; top:0; bottom:0; border-right:2px dashed rgba(26,31,58,.45); }
+  .ov-bar .t { position:absolute; right:8px; top:50%; transform:translateY(-50%); font-size:12px; font-weight:900; color:var(--text); }
+  .ov-rows { display:grid; grid-template-columns:1fr auto; gap:4px 10px; font-size:13px; font-weight:800; color:var(--sub); }
+  .ov-rows b { color:var(--text); text-align:right; font-variant-numeric:tabular-nums; }
+  .ov-tg { display:flex; align-items:center; gap:6px; justify-content:flex-end; }
+  .ov-tg input { width:110px; min-height:36px; font:inherit; font-size:15px; font-weight:900; text-align:right; color:var(--text); border:2px solid var(--border); border-radius:8px; padding:3px 8px; }
+  .ov-tg input.def { color:#8892c8; border-style:dashed; }
+  .ov-chart { background:#fff; border:3px solid var(--text); border-radius:16px; box-shadow:4px 4px 0 var(--text); padding:14px 16px 10px; margin-bottom:22px; }
+  .ov-cols { display:flex; align-items:flex-end; gap:4px; height:220px; padding-top:18px; }
+  .ov-col { flex:1; min-width:0; display:flex; flex-direction:column; align-items:center; height:100%; justify-content:flex-end; }
+  .ov-col .stk { width:100%; max-width:34px; display:flex; flex-direction:column-reverse; border-radius:5px 5px 0 0; overflow:hidden; }
+  .ov-col .stk i { display:block; width:100%; }
+  .ov-col .tot { font-size:10px; font-weight:900; color:var(--sub); margin-bottom:3px; white-space:nowrap; }
+  .ov-col .d { font-size:11px; font-weight:800; color:var(--sub); margin-top:4px; }
+  .ov-col.today .d { color:var(--text); font-weight:900; }
+  .ov-lg { display:flex; flex-wrap:wrap; gap:6px 14px; font-size:12px; font-weight:800; color:var(--sub); margin-top:8px; }
+  .ov-lg i { display:inline-block; width:12px; height:12px; border-radius:3px; vertical-align:-2px; margin-right:5px; }
+  @media (max-width:600px) { .ov-col .tot { display:none; } .ov-cols { height:170px; gap:2px; } .ov-col .d { font-size:9px; } }
+
+  /* ── 收支帳表 ── */
+  .ac-tbl { width:100%; border-collapse:collapse; font-size:14px; color:var(--text); font-variant-numeric:tabular-nums; }
+  .ac-tbl th { font-size:12px; font-weight:900; color:var(--sub); text-align:right; padding:8px 10px; border-bottom:2px solid var(--border); background:#f8f9ff; text-transform:none; letter-spacing:0; }
+  .ac-tbl th:first-child, .ac-tbl td:first-child { text-align:left; }
+  .ac-tbl td { padding:9px 10px; border-bottom:1px solid #eef1fb; text-align:right; font-weight:800; white-space:nowrap; }
+  .ac-tbl tr.in td { color:#1a7a4a; }
+  .ac-tbl tr.net td { font-size:17px; font-weight:900; border-top:3px solid var(--text); background:#f0f4ff; }
+  .ac-tbl td.sub { color:var(--sub); font-weight:700; font-size:12px; }
+  .ac-ratio { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr)); gap:14px; margin-bottom:22px; }
+  .ac-r { background:#fff; border:3px solid var(--text); border-radius:16px; box-shadow:4px 4px 0 var(--text); padding:14px 16px; }
+  .ac-r .k { font-size:12px; font-weight:900; color:var(--sub); }
+  .ac-r .v { font-size:30px; font-weight:900; color:var(--text); }
+  .ac-r .bar { height:10px; background:#eef1fb; border-radius:6px; overflow:hidden; margin:8px 0 6px; }
+  .ac-r .bar i { display:block; height:100%; border-radius:6px; }
+  .ac-r .s { font-size:12px; font-weight:800; color:var(--sub); }
+  .ac-two { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr)); gap:18px; margin-bottom:22px; }
+  .ac-vbar { display:inline-block; height:8px; border-radius:4px; vertical-align:middle; margin-right:6px; }
+  .ac-trend { display:flex; align-items:flex-end; gap:14px; height:220px; padding:18px 4px 0; }
+  .ac-mo { flex:1; min-width:0; display:flex; flex-direction:column; align-items:center; height:100%; justify-content:flex-end; cursor:pointer; }
+  .ac-mo .bars { display:flex; align-items:flex-end; gap:3px; width:100%; max-width:96px; justify-content:center; }
+  .ac-mo .bars i { display:block; width:30%; border-radius:4px 4px 0 0; }
+  .ac-mo .lb { font-size:12px; font-weight:800; color:var(--sub); margin-top:6px; }
+  .ac-mo.on .lb { color:var(--text); font-weight:900; }
+  .ac-mo .nt { font-size:11px; font-weight:900; margin-bottom:4px; }
+  .ac-warn { background:#fff3e0; border:2px solid #ff9f43; color:#a05a00; border-radius:12px; padding:10px 14px; font-size:13px; font-weight:800; margin-bottom:16px; }
+
+  /* ── 連結與檔案 ── */
+  .lk-grp { margin-bottom:22px; }
+  .lk-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr)); gap:12px; }
+  .lk-a { display:flex; align-items:center; gap:12px; background:#fff; border:3px solid var(--text); border-radius:14px; box-shadow:3px 3px 0 var(--text); padding:12px 14px; text-decoration:none; color:var(--text); min-height:64px; transition:transform .1s; }
+  .lk-a:hover { transform:translate(-1px,-1px); box-shadow:4px 4px 0 var(--text); }
+  .lk-ic { flex:none; width:38px; height:38px; border-radius:10px; display:flex; align-items:center; justify-content:center; font-size:18px; background:#eef3ff; }
+  .lk-t { font-size:14px; font-weight:900; line-height:1.3; }
+  .lk-d { font-size:12px; font-weight:700; color:var(--sub); margin-top:2px; }
+  .lk-a.hot { border-color:#2ed87a; box-shadow:3px 3px 0 #1a7a4a; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="logo">
+    <span class="logo-emoji">🧱</span>
+    好初<span>捷運組</span>
+  </div>
+  <div class="badge">管理者介面</div>
+  <div class="header-right">
+    <div class="last-updated" id="last-updated">最後更新：—</div>
+    <button class="refresh-btn" onclick="refreshData()">↻ 刷新</button>
+    <a class="refresh-btn" style="text-decoration:none" href="./?me=1">👤 我的員工頁</a>
+    <button class="refresh-btn" onclick="backToLogin()">登出</button>
+  </div>
+</div>
+
+<div class="nav">
+  <div class="nav-tab active" onclick="switchTab('today',this)">📊 總覽＆衝刺</div>
+  <div class="nav-tab" onclick="switchTab('prep',this)">🍱 備餐預測</div>
+  <div class="nav-tab" onclick="switchTab('schedule',this)">📅 排班</div>
+  <div class="nav-tab" onclick="switchTab('accounting',this)">📒 收支帳表</div>
+  <div class="nav-tab" onclick="switchTab('links',this)">🔗 連結與檔案</div>
+</div>
+
+<div class="main">
+
+  <!-- ══ 今日總覽 ＋ 月度衝刺 ══ -->
+  <div id="tab-today" class="tab-content active">
+    <div id="ov-app"><div class="pp-empty">⏳ 讀取營業額中…</div></div>
+  </div>
+
+  <!-- ══ 備餐預測 ══ -->
+  <div id="tab-prep" class="tab-content">
+    <div class="section-title">備餐預測（過去同星期平均 × 天氣，存回報表系統）</div>
+    <div id="prep-app"><div class="pp-empty">⏳ 讀取報表系統中…</div></div>
+  </div>
+
+  <!-- ══ 排班 ══ -->
+  <div id="tab-schedule" class="tab-content">
+    <div class="section-title">整月班表（自動同步 Google Sheet）</div>
+    <div id="api-status" style="font-size:12px;color:#ff9f43;font-weight:800;margin-bottom:4px;min-height:18px"></div>
+    <button onclick="diagAPI()" style="font-size:11px;background:#2a2f5a;color:#aab;border:1px solid #3a3f6a;border-radius:6px;padding:3px 10px;cursor:pointer;margin-bottom:6px">🔍 檢查班表連線</button>
+    <div id="diag-out" style="font-size:11px;color:#ffd93d;background:#0d1120;border-radius:6px;padding:6px 10px;display:none;max-height:160px;overflow-y:auto;white-space:pre-wrap;word-break:break-all;margin-bottom:6px"></div>
+    <div id="schedule-content"><!-- JS rendered --></div>
+
+  </div>
+
+  <!-- ══ 收支帳表 ══ -->
+  <div id="tab-accounting" class="tab-content">
+    <div id="ac-app"><div class="pp-empty">點開這個分頁時才會讀取收支帳…</div></div>
+  </div>
+
+  <!-- ══ 連結與檔案 ══ -->
+  <div id="tab-links" class="tab-content">
+    <div id="lk-app"><div class="pp-empty">點開時讀取「常用連結」…</div></div>
+  </div>
+
+</div>
+
+<script>
+// ═══════════════════════════════
+// 班表：站別與別名
+// ═══════════════════════════════
+// label = Google Sheet 裡實際填的站名；aliases = 其他可能的寫法
+const stationDefs = [
+  {name:'台北車站', label:'北車',    aliases:['北車','台北車站','台北','北'], emoji:'🚇', type:'擺攤'},
+  {name:'南京復興', label:'南京復興', aliases:['南京復興','南京','南'],        emoji:'🏪', type:'擺攤'},
+  {name:'新埔',    label:'新埔',    aliases:['新埔','新埔站','新'],          emoji:'🚆', type:'擺攤'},
+  {name:'板橋',    label:'板橋',    aliases:['板橋','板橋站','板'],          emoji:'🛤️', type:'擺攤'},
+  {name:'中山',    label:'中山',    aliases:['中山','中山站','中'],          emoji:'🌳', type:'擺攤'},
+];
+function matchStation(v) {
+  const t = String(v || '').trim();
+  return stationDefs.find(st => st.aliases.includes(t)) || null;
+}
+
+// ═══════════════════════════════
+// Google Sheets 連接器（artifact 無法直接連 Apps Script，改走連接器）
+// ═══════════════════════════════
+const SHEET_ID = '1We-GGbJ9L9VqFBf69hlHHwyWTGd1cr9WTJAQJ8o_3Co';   // 捷運班表主檔（公司共用雲端）
+const SHEETS_SERVER = 'Google Sheets';
+let _mcpPromise = null;
+function getMcp() {
+  if (!_mcpPromise) {
+    _mcpPromise = Promise.resolve({
+      callTool: function (server, tool, a) {
+        a = a || {};
+        return fetch(API_URL, { method: 'POST', redirect: 'follow', credentials: 'omit',
+          body: JSON.stringify({ fn: 'sheets', args: [staffCode(), tool, a.spreadsheetId, a.range, a.values || null] }) })
+          .catch(function () { throw { code: 'server_unavailable' }; })
+          .then(function (r) { return r.json(); })
+          .then(function (j) {
+            if (!j || !j.ok) throw { code: 'tool_error', message: (j && j.error) || '讀取失敗' };
+            var d = j.data || {};
+            if (d.auth) { backToLogin(); throw { code: 'not_granted', message: d.msg }; }
+            if (!d.ok) throw { code: 'tool_error', message: d.msg || '讀取失敗' };
+            return { payload: d.payload };
+          });
+      }
+    });
+  }
+  return _mcpPromise;
+}
+
+function mcpErrorText(e) {
+  const code = e && e.code;
+  const map = {
+    needs_reauth: 'Google Sheets 連線過期，請到 claude.ai 設定 → 連接器 重新連線',
+    server_not_connected: '尚未連接 Google Sheets，請到 claude.ai 設定 → 連接器 新增',
+    selection_required: '有多個 Google Sheets 連接器，請在提示中選一個',
+    not_in_manifest: '此面板未獲准使用 Google Sheets（可能按了拒絕）',
+    approval_required: '需要你允許面板讀取 Google Sheets，請按「重新整理」再允許',
+    blocked_by_policy: '此 Google Sheets 功能目前無法使用',
+    server_unavailable: '連線失敗，請檢查網路後按「刷新」',
+    tool_error: '讀取失敗：' + (e && e.message || ''),
+    held_export: (e && e.message) || '此檢視無法使用連接器',
+  };
+  return map[code] || ('讀取失敗（' + (code || 'unknown') + '）' + (e && e.message ? '：' + e.message : ''));
+}
+
+async function readRange(range, sheetId) {
+  const sid = sheetId || SHEET_ID;
+  const mcp = await getMcp();
+  if (!mcp) throw { code: 'not_granted', message: '請在 claude.ai 開啟此面板才能讀取 Google Sheet' };
+  let res;
+  try {
+    res = await mcp.callTool(SHEETS_SERVER, 'get_values', { spreadsheetId: sid, range });
+  } catch (e) {
+    if (e && e.retryable) {
+      await new Promise(r => setTimeout(r, (e.retryAfterMs || 1500) + Math.random() * 500));
+      res = await mcp.callTool(SHEETS_SERVER, 'get_values', { spreadsheetId: sid, range });
+    } else throw e;
+  }
+  let p = res && res.payload;
+  if (typeof p === 'string') { try { p = JSON.parse(p); } catch (_) {} }
+  return (p && Array.isArray(p.values)) ? p.values : [];
+}
+
+function monthTab(prefix) { return prefix + '-' + (new Date().getMonth() + 1) + '月'; }
+
+// 與 Apps Script 相同的解析規則
+function parseGrid(values, peopleRowIdx, groupName) {
+  const peopleRow = values[peopleRowIdx] || [];
+  const people = [];
+  for (let c = 1; c < peopleRow.length; c++) {
+    const n = String(peopleRow[c] || '').trim();
+    if (n && n !== groupName) people.push({ name: n, col: c });
+  }
+  const days = [];
+  for (let r = peopleRowIdx + 1; r < values.length; r++) {
+    const row = values[r] || [];
+    const date = toMD(row[0]);
+    if (!date) continue;
+    const assignments = {};
+    people.forEach(pp => { assignments[pp.name] = String(row[pp.col] || '').trim(); });
+    days.push({ date, assignments });
+  }
+  return { people: people.map(pp => pp.name), days };
+}
+
+async function fetchSheetData() {
+  const [stallVals, kitchenVals] = await Promise.all([
+    readRange(monthTab('擺攤組') + '!A1:AZ45'),
+    readRange(monthTab('製餐組') + '!A1:AZ45'),
+  ]);
+  if (!stallVals.length) throw { code: 'tool_error', message: '找不到 tab：' + monthTab('擺攤組') };
+  return {
+    stall: parseGrid(stallVals, 0, '擺攤組'),
+    kitchen: kitchenVals.length ? parseGrid(kitchenVals, 1, '製餐組') : null,
+  };
+}
+
+function colLetter(i) { let s = ''; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; }
+
+
+// ═══════════════════════════════
+// 備餐預測
+// 讀：備餐設定、每日備餐、異常日、各站日報分頁（公司版捷運報表系統；舊檔只補缺的日子）
+// 寫：每日備餐、異常日、備餐設定（第一波固定）
+// ═══════════════════════════════
+const PREP_FILE = '169PPWU3YnAMIUDp9mePPRWW8x3R-kuUxbsTz3W4ffNw';
+const WAVE_KEY = '第一波';
+const CASH_FLOAT = 10000;   // 每站零用金
+const PREP = { cfg:null, left:{}, rec:{}, recRows:1, abn:{}, abnRows:1, date:'', weather:'', edits:{}, waveEdits:{}, loading:false, err:'', msg:'', missing:[], oldDays:[] };
+
+function ppYMD(raw) {
+  const m = String(raw || '').trim().match(/^(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})/);
+  return m ? m[1] + '-' + m[2].padStart(2, '0') + '-' + m[3].padStart(2, '0') : '';
+}
+function ppDate(ymd) { const [y, m, d] = ymd.split('-').map(Number); return new Date(y, m - 1, d); }
+function ppFmt(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function ppAdd(ymd, days) { const d = ppDate(ymd); d.setDate(d.getDate() + days); return ppFmt(d); }
+function ppNextWorkday() { const d = new Date(); do { d.setDate(d.getDate() + 1); } while (d.getDay() === 0 || d.getDay() === 6); return ppFmt(d); }
+function ppNum(v) { const n = parseFloat(String(v ?? '').replace(/,/g, '')); return isNaN(n) ? null : n; }
+function ppLabel(ymd) { const d = ppDate(ymd); return (d.getMonth() + 1) + '/' + d.getDate() + '（' + '日一二三四五六'[d.getDay()] + '）'; }
+function ppShort(ymd) { const d = ppDate(ymd); return (d.getMonth() + 1) + '/' + d.getDate(); }
+function ppStamp() { const n = new Date(); return ppFmt(n).replace(/-/g, '/') + ' ' + String(n.getHours()).padStart(2, '0') + ':' + String(n.getMinutes()).padStart(2, '0'); }
+
+function ppParseCfg(v) {
+  const A = r => String((v[r] || [])[0] || '').trim();
+  const find = t => v.findIndex(r => String((r || [])[0] || '').trim() === t);
+  const findStart = t => v.findIndex(r => String((r || [])[0] || '').trim().startsWith(t));
+  const cfg = { items:[], itemCol:{}, prices:{}, stations:[], weather:[], weeks:4, up:1, down:1, thr:1, leftFile:'', wave:{}, waveRow:-1 };
+  const ri = find('品項');
+  if (ri < 0) throw { code:'tool_error', message:'備餐設定分頁找不到「品項」列' };
+  v[ri].slice(1).forEach((x, j) => { x = String(x || '').trim(); if (x) { cfg.items.push(x); cfg.itemCol[x] = j + 1; cfg.prices[x] = ppNum((v[ri + 1] || [])[j + 1]) || 0; } });
+  const si = find('站別');
+  if (si >= 0) {
+    const head = v[si].map(x => String(x || '').trim());
+    for (let r = si + 1; r < v.length && A(r); r++) {
+      const base = {};
+      cfg.items.forEach(it => { const c = head.indexOf(it); base[it] = c >= 0 ? (ppNum(v[r][c]) || 0) : 0; });
+      const sc = head.findIndex(h => h.startsWith('啟用日期'));
+      cfg.stations.push({ name:A(r), tab:String(v[r][1] || A(r)).trim(), base, start: sc >= 0 ? ppYMD(v[r][sc]) : '' });
+    }
+  }
+  const wi = find('天氣係數');
+  if (wi >= 0) for (let r = wi + 1; r < v.length && A(r); r++) cfg.weather.push({ name:A(r), k:ppNum(v[r][1]) ?? 1 });
+  const val = t => { const r = findStart(t); return r >= 0 ? (v[r] || [])[1] : undefined; };
+  cfg.weeks = ppNum(val('參考週數')) || 4;
+  cfg.up = ppNum(val('連續2週賣完加量')) ?? 1;
+  cfg.down = ppNum(val('連續2週沒賣完減量')) ?? 1;
+  cfg.thr = ppNum(val('沒賣完門檻')) ?? 1;
+  cfg.leftFile = String(val('剩餘資料檔案ID') || '').trim();
+  const fw = find('第一波固定');
+  if (fw >= 0) { cfg.waveRow = fw + 1; cfg.items.forEach(it => { cfg.wave[it] = ppNum((v[fw] || [])[cfg.itemCol[it]]); }); }
+  return cfg;
+}
+function ppParseLeft(v, items) {
+  const head = (v[0] || []).map(x => String(x || '').trim());
+  const col = {}; items.forEach(it => { col[it] = head.indexOf(it + '剩'); });
+  const revCol = head.indexOf('現金總計');
+  const out = {};
+  for (let r = 1; r < v.length; r++) {
+    const d = ppYMD((v[r] || [])[0]); if (!d) continue;
+    const o = {}; items.forEach(it => { o[it] = col[it] >= 0 ? (ppNum(v[r][col[it]]) ?? 0) : 0; });
+    const cash = revCol >= 0 ? ppNum(v[r][revCol]) : null;
+    o._rev = cash != null && cash >= CASH_FLOAT ? cash - CASH_FLOAT : null;   // 營業額 = 現金總計 − 零用金
+    out[d] = o;
+  }
+  return out;
+}
+function ppParseRec(v, items) {
+  const head = (v[0] || []).map(x => String(x || '').trim());
+  const out = {};
+  for (let r = 1; r < v.length; r++) {
+    const row = v[r] || []; const d = ppYMD(row[0]); const st = String(row[1] || '').trim();
+    if (!d || !st) continue;
+    const fin = {}, sug = {};
+    items.forEach(it => { const c = head.indexOf(it), c2 = head.indexOf('建議:' + it); fin[it] = c >= 0 ? ppNum(row[c]) : null; sug[it] = c2 >= 0 ? ppNum(row[c2]) : null; });
+    out[d + '|' + st] = { row:r + 1, weather:String(row[2] || '').trim(), fin, sug, at:String(row[head.indexOf('更新時間')] || '') };
+  }
+  return { map:out, rows:v.length };
+}
+function ppParseAbn(v) {   // 異常日 → { 'YYYY-MM-DD|站別' : {row, reason} }，站別可為「全部」
+  const out = {};
+  for (let r = 1; r < v.length; r++) {
+    const row = v[r] || []; const d = ppYMD(row[0]); const st = String(row[1] || '').trim();
+    if (!d || !st) continue;
+    out[d + '|' + st] = { row:r + 1, reason:String(row[2] || '').trim() };
+  }
+  return { map:out, rows:v.length };
+}
+function prepAbn(d, stName) { return PREP.abn[d + '|' + stName] || PREP.abn[d + '|全部'] || null; }
+
+async function prepLoad() {
+  PREP.loading = true; PREP.err = ''; prepRender();
+  try {
+    const [cfgV, recV, abnV, tgV] = await Promise.all([
+      readRange('備餐設定!A1:Z80', PREP_FILE), readRange('每日備餐!A1:AC4000', PREP_FILE), readRange('異常日!A1:D2000', PREP_FILE).catch(() => []),
+      readRange('營收目標!A1:D2000', PREP_FILE).catch(() => [])]);
+    ovParseTargets(tgV);
+    SITE.rows = ppParseSite(await readRange('房租設定!A1:F200', PREP_FILE).catch(() => []));
+    const cfg = ppParseCfg(cfgV); PREP.cfg = cfg;
+    const rec = ppParseRec(recV, cfg.items); PREP.rec = rec.map; PREP.recRows = Math.max(rec.rows, 1);
+    const abn = ppParseAbn(abnV); PREP.abn = abn.map; PREP.abnRows = Math.max(abn.rows, 1);
+    // 各站日報：以公司版為主。「剩餘資料檔案ID」若還填著舊檔，只用來補公司版還沒有的日子（員工換新填寫連結前的過渡期）
+    const oldId = cfg.leftFile && cfg.leftFile !== PREP_FILE ? cfg.leftFile : '';
+    const rd = (tab, id) => readRange(tab + '!A1:P1500', id).catch(e => { console.error(tab, e); return null; });
+    const [cv, ov] = await Promise.all([
+      Promise.all(cfg.stations.map(st => rd(st.tab, PREP_FILE))),
+      oldId ? Promise.all(cfg.stations.map(st => rd(st.tab, oldId))) : Promise.resolve([])]);
+    PREP.left = {}; PREP.missing = []; PREP.oldDays = [];
+    cfg.stations.forEach((st, i) => {
+      const L = cv[i] ? ppParseLeft(cv[i], cfg.items) : {};
+      if (ov[i]) Object.entries(ppParseLeft(ov[i], cfg.items)).forEach(([d, o]) => {
+        if (!L[d]) { L[d] = o; if (!PREP.oldDays.includes(d)) PREP.oldDays.push(d); }
+      });
+      if (cv[i] || ov[i]) PREP.left[st.name] = L;
+      else if (!st.start || st.start <= ppFmt(new Date())) PREP.missing.push(st.tab);
+    });
+    PREP.oldDays.sort();
+    if (!PREP.date) { PREP.date = ppNextWorkday(); prepPickDefaults(); }
+    else if (!PREP.weather) prepPickDefaults();
+  } catch (e) { console.error('prep load', e); PREP.err = mcpErrorText(e); }
+  PREP.loading = false; prepRender(); ovRender(); if (AC.started) acRender();
+}
+function prepPickDefaults() {
+  const cfg = PREP.cfg; if (!cfg) return;
+  PREP.edits = {}; PREP.waveEdits = {};
+  const any = prepActive().map(st => PREP.rec[PREP.date + '|' + st.name]).find(Boolean);
+  const wnames = cfg.weather.map(w => w.name);
+  PREP.weather = any && wnames.includes(any.weather) ? any.weather : (wnames.includes('陰') ? '陰' : wnames[0] || '');
+}
+function prepCoef() { const w = (PREP.cfg.weather || []).find(x => x.name === PREP.weather); return w ? w.k : 1; }
+
+// 每站：往前找同星期，跳過異常日與沒資料的日子，湊滿 N 週
+function prepWeeks(st) {
+  const cfg = PREP.cfg, left = PREP.left[st.name] || {};
+  const cols = [];   // 顯示用：{d, kind:'ok'|'abn'|'none'}
+  let ok = 0;
+  for (let k = 1; k <= cfg.weeks + 6 && ok < cfg.weeks; k++) {
+    const d = ppAdd(PREP.date, -7 * k);
+    const ab = prepAbn(d, st.name);
+    if (ab) cols.push({ d, kind:'abn', reason:ab.reason });
+    else if (!left[d]) cols.push({ d, kind:'none' });
+    else { cols.push({ d, kind:'ok' }); ok++; }
+  }
+  return cols.reverse();   // 舊 → 新
+}
+function prepForecast(st, it, cols) {
+  const cfg = PREP.cfg, left = PREP.left[st.name] || {};
+  const cells = cols.map(c => {
+    if (c.kind !== 'ok') return Object.assign({}, c);
+    const lo = left[c.d], rec = PREP.rec[c.d + '|' + st.name];
+    const made = rec && rec.fin[it] != null ? rec.fin[it] : st.base[it];
+    return { d:c.d, kind:'ok', sold:Math.max(0, made - lo[it]), left:lo[it], out:lo[it] === 0 && made > 0 };
+  });
+  const ok = cells.filter(c => c.kind === 'ok');
+  if (!ok.length) return { sug:st.base[it], cells, adj:0, noData:true };
+  const avg = ok.reduce((a, x) => a + x.sold, 0) / ok.length;
+  const last2 = ok.slice(-2);
+  let adj = 0;
+  if (last2.length === 2 && last2.every(x => x.out)) adj = cfg.up;
+  else if (last2.length === 2 && last2.every(x => x.left >= cfg.thr)) adj = -cfg.down;
+  return { sug:Math.max(0, Math.round(avg * prepCoef()) + adj), cells, adj, avg };
+}
+function prepFinal(st, it, f) {
+  const key = st.name + '|' + it;
+  if (PREP.edits[key] != null) return PREP.edits[key];
+  const rec = PREP.rec[PREP.date + '|' + st.name];
+  if (rec && rec.fin[it] != null) return rec.fin[it];
+  return f.sug;
+}
+function prepWave(it) {   // 第一波：當天修改 > 當天存檔 > 固定數量
+  if (PREP.waveEdits[it] !== undefined) return PREP.waveEdits[it];
+  const rec = PREP.rec[PREP.date + '|' + WAVE_KEY];
+  if (rec && rec.fin[it] != null) return rec.fin[it];
+  return PREP.cfg.wave[it] ?? null;
+}
+function prepActive() { return PREP.cfg.stations.filter(st => !st.start || PREP.date >= st.start); }
+function prepCompute() {
+  const cfg = PREP.cfg;
+  PREP.active = prepActive();
+  return PREP.active.map(st => {
+    const cols = prepWeeks(st);
+    return { st, cols, rows:cfg.items.map(it => { const f = prepForecast(st, it, cols); return { it, f, fin:prepFinal(st, it, f) }; }) };
+  });
+}
+
+function prepRender() {
+  const el = document.getElementById('prep-app'); if (!el) return;
+  if (PREP.loading && !PREP.cfg) { el.innerHTML = '<div class="pp-empty">⏳ 讀取報表系統中…</div>'; return; }
+  if (PREP.err && !PREP.cfg) { el.innerHTML = '<div class="pp-empty">⚠️ ' + esc(PREP.err) + '<br><br><button class="pp-save" style="margin:0" onclick="prepLoad()">重新讀取</button></div>'; return; }
+  const cfg = PREP.cfg; if (!cfg) return;
+  const coef = prepCoef();
+  const data = prepCompute();
+  const saved = data.map(s => PREP.rec[PREP.date + '|' + s.st.name]).filter(Boolean);
+  const dirty = Object.keys(PREP.edits).length > 0 || Object.keys(PREP.waveEdits).length > 0 || (saved.length && saved[0].weather !== PREP.weather);
+  const state = saved.length
+    ? '已存檔：<b>' + esc(saved[0].at || '') + '</b>' + (dirty ? '　<span style="color:#a05a00">有未儲存的修改</span>' : '')
+    : '<span style="color:#a05a00">這天還沒存檔</span>（按「確定備餐」才會存回報表）';
+  const bar = '<div class="pp-bar">' +
+    '<div class="pp-field"><span class="pp-label">備餐日期</span><input type="date" value="' + PREP.date + '" onchange="prepSetDate(this.value)"></div>' +
+    '<div class="pp-field"><span class="pp-label">當天早上 7–9 點天氣</span><div class="pp-wx">' +
+      cfg.weather.map(w => '<button type="button" class="' + (w.name === PREP.weather ? 'on' : '') + '" onclick="prepSetWeather(\'' + esc(w.name) + '\')">' + esc(w.name) + '<small>×' + w.k + '</small></button>').join('') +
+    '</div></div>' +
+    '<button class="pp-save" id="pp-save" onclick="prepSave()">💾 確定備餐，存回報表</button>' +
+    '<div class="pp-state">' + (PREP.msg ? '<b>' + esc(PREP.msg) + '</b>　' : '') + ppLabel(PREP.date) + '　' + state +
+      (PREP.missing.length ? '　⚠️ 讀不到：' + PREP.missing.map(esc).join('、') : '') + '</div>' +
+  '</div>';
+
+  const sumFin = rows => rows.reduce((a, r) => a + (r.fin || 0), 0);
+  const totQty = data.reduce((a, s) => a + sumFin(s.rows), 0);
+  const totRev = data.reduce((a, s) => a + s.rows.reduce((b, r) => b + (r.fin || 0) * (cfg.prices[r.it] || 0), 0), 0);
+  const sugQty = data.reduce((a, s) => a + s.rows.reduce((b, r) => b + r.f.sug, 0), 0);
+  const kpis = '<div class="pp-kpis">' +
+    '<div class="pp-kpi"><div class="k">全站總份數</div><div class="v">' + totQty + '</div><div class="s">系統建議 ' + sugQty + ' 份</div></div>' +
+    '<div class="pp-kpi"><div class="k">預估營業額</div><div class="v">$' + totRev.toLocaleString() + '</div><div class="s">份數 × 售價</div></div>' +
+    '<div class="pp-kpi"><div class="k">天氣係數</div><div class="v">×' + coef + '</div><div class="s">' + esc(PREP.weather) + '・參考近 ' + cfg.weeks + ' 週同星期</div></div>' +
+  '</div>';
+
+  // 製餐總表＋波次
+  let w1Sum = 0, w2Sum = 0, waveWarn = false;
+  const kRows = cfg.items.map((it, i) => {
+    const tot = data.reduce((a, s) => a + (s.rows[i].fin || 0), 0);
+    const w1 = prepWave(it);
+    const over = w1 != null && w1 > tot;
+    if (over) waveWarn = true;
+    const w2 = w1 == null ? null : Math.max(0, tot - w1);
+    w1Sum += w1 || 0; w2Sum += w2 ?? tot;
+    const changed = PREP.waveEdits[it] !== undefined || (PREP.rec[PREP.date + '|' + WAVE_KEY] && PREP.rec[PREP.date + '|' + WAVE_KEY].fin[it] != null && PREP.rec[PREP.date + '|' + WAVE_KEY].fin[it] !== cfg.wave[it]);
+    return '<tr><td class="kn">' + esc(it) + '</td>' + data.map(s => '<td class="ks">' + (s.rows[i].fin || 0) + '</td>').join('') +
+      '<td class="kt">' + tot + '</td>' +
+      '<td class="kw1"><input class="pp-in pp-w1' + (over ? ' bad' : changed ? ' chg' : '') + '" type="number" inputmode="numeric" min="0" value="' + (w1 ?? '') + '" placeholder="–" aria-label="' + esc(it) + ' 第一波" onchange="prepWaveEdit(' + i + ',this.value)"></td>' +
+      '<td class="kw2">' + (w2 == null ? '<span class="na">' + tot + '</span>' : w2) + '</td></tr>';
+  }).join('');
+  const kitchen = '<div class="pp-card pp-kcard"><div class="pp-card-h">🍳 製餐總表 <small>各站加總・第一波固定、第二波＝合計−第一波</small></div><div class="pp-scroll"><table class="pp-t pp-k"><thead><tr><th class="kn">餐點</th>' +
+    data.map(s => '<th class="ks">' + esc(s.st.name) + '</th>').join('') + '<th class="kt">合計</th><th class="kw1">第一波</th><th class="kw2">第二波</th></tr></thead><tbody>' +
+    kRows +
+    '<tr class="tot"><td class="kn">合計</td>' + data.map(s => '<td class="ks">' + sumFin(s.rows) + '</td>').join('') + '<td class="kt">' + totQty + '</td><td class="kw1">' + w1Sum + '</td><td class="kw2">' + w2Sum + '</td></tr>' +
+    '</tbody></table></div>' +
+    '<div class="pp-note">' + (waveWarn ? '<b style="color:#d33">紅框：第一波比合計還多，第二波以 0 計。</b>　' : '') +
+      '第一波每天自動帶入「備餐設定」的固定數量；當天改了只影響這天。<button type="button" class="pp-mini" onclick="prepWaveSaveFixed()">把目前第一波設為固定</button></div></div>';
+
+  // 各站明細
+  const stations = '<div class="pp-grid">' + data.map((s, si) => {
+    const head = s.cols.map(c => '<th class="pp-wkh' + (c.kind === 'abn' ? ' abn' : '') + '">' + ppShort(c.d) + '</th>').join('');
+    return '<div class="pp-card"><div class="pp-card-h">🚇 ' + esc(s.st.name) + ' <small>' + sumFin(s.rows) + ' 份・$' + s.rows.reduce((a, r) => a + (r.fin || 0) * (cfg.prices[r.it] || 0), 0).toLocaleString() + '</small></div><div class="pp-scroll"><table class="pp-t"><thead><tr><th>餐點</th><th>建議</th><th>備餐</th>' + head + '</tr></thead><tbody>' +
+      s.rows.map((r, ii) => {
+        const chg = r.fin !== r.f.sug;
+        const ref = r.f.cells.map(c => {
+          const click = ' onclick="prepAbnOpen(' + si + ',\'' + c.d + '\')"';
+          if (c.kind === 'abn') return '<td class="pp-wk"><button type="button" class="pp-c abn" title="' + esc(c.d + ' 異常：' + (c.reason || '')) + '"' + click + '>異常</button></td>';
+          if (c.kind === 'none') return '<td class="pp-wk"><button type="button" class="pp-c na" title="' + c.d + ' 沒有資料"' + click + '>–</button></td>';
+          return '<td class="pp-wk"><button type="button" class="pp-c' + (c.out ? ' so' : '') + '" title="' + c.d + (c.out ? '・賣完' : '・剩 ' + c.left) + '（點一下可標成異常）"' + click + '>' + c.sold + '</button></td>';
+        }).join('');
+        const badge = r.f.adj > 0 ? '<small class="pp-bonus" title="最近兩週都賣完">+' + r.f.adj + '</small>' : r.f.adj < 0 ? '<small class="pp-bonus down" title="最近兩週都有剩">' + r.f.adj + '</small>' : '';
+        return '<tr><td>' + esc(r.it) + '</td><td class="pp-sug">' + r.f.sug + badge + '</td>' +
+          '<td><input class="pp-in' + (chg ? ' chg' : '') + '" type="number" inputmode="numeric" min="0" value="' + (r.fin ?? '') + '" aria-label="' + esc(s.st.name + ' ' + r.it + ' 備餐份數') + '" onchange="prepEdit(' + si + ',' + ii + ',this.value)"></td>' + ref + '</tr>';
+      }).join('') + '</tbody></table></div></div>';
+  }).join('') + '</div>' +
+  '<div class="pp-note">建議 = 近 ' + cfg.weeks + ' 週同星期銷量平均 × 天氣係數；最近兩週都賣完 +' + cfg.up + '（紅）、都剩 ' + cfg.thr + ' 份以上 −' + cfg.down + '（藍）。右邊日期欄是實際銷量（舊→新），淡紅底＝賣完。點任一格可把那天標成「異常」，異常日不算進平均，會自動往前多抓一週補足。</div>';
+
+  el.innerHTML = bar + kpis + kitchen + '<div class="section-title" style="margin-top:6px">各站明細</div>' + stations + prepAbnDialog();
+}
+function prepSetDate(v) { if (!ppYMD(v)) return; PREP.msg = ''; PREP.date = ppYMD(v); prepPickDefaults(); prepRender(); }
+function prepSetWeather(w) { PREP.weather = w; prepRender(); }
+function prepEdit(si, ii, v) {
+  const st = PREP.active[si], it = PREP.cfg.items[ii];
+  PREP.edits[st.name + '|' + it] = Math.max(0, Math.round(ppNum(v) ?? 0)); PREP.msg = ''; prepRender();
+}
+function prepWaveEdit(i, v) {
+  const it = PREP.cfg.items[i]; const n = ppNum(v);
+  PREP.waveEdits[it] = n == null ? null : Math.max(0, Math.round(n)); PREP.msg = ''; prepRender();
+}
+async function prepWaveSaveFixed() {
+  const cfg = PREP.cfg; if (!cfg || cfg.waveRow < 1) { PREP.msg = '⚠️ 備餐設定找不到「第一波固定」列'; prepRender(); return; }
+  const lastCol = Math.max(...cfg.items.map(it => cfg.itemCol[it]));
+  const row = Array(lastCol).fill('');
+  cfg.items.forEach(it => { const w = prepWave(it); row[cfg.itemCol[it] - 1] = w == null ? '' : w; });
+  try {
+    const mcp = await getMcp(); if (!mcp) throw { code:'not_granted' };
+    await mcp.callTool(SHEETS_SERVER, 'update_values', { spreadsheetId:PREP_FILE, range:'備餐設定!B' + cfg.waveRow + ':' + colLetter(lastCol) + cfg.waveRow, values:[row] });
+    PREP.msg = '✅ 已把第一波設為固定數量';
+  } catch (e) { PREP.msg = '⚠️ 設定失敗：' + mcpErrorText(e); }
+  await prepLoad();
+}
+
+// ── 異常日 ──
+let prepAbnCtx = null;
+function prepAbnDialog() {
+  if (!prepAbnCtx) return '';
+  const c = prepAbnCtx, cur = prepAbn(c.d, c.st.name);
+  const body = cur
+    ? '<p>這天目前標為<b>異常</b>（' + esc(PREP.abn[c.d + '|' + c.st.name] ? c.st.name : '全部站') + '）：' + esc(cur.reason || '未填原因') + '</p>' +
+      '<div class="pp-dlg-btns"><button type="button" class="pp-mini" onclick="prepAbnClear()">取消異常標記</button><button type="button" class="pp-mini ghost" onclick="prepAbnClose()">關閉</button></div>'
+    : '<p>把這天標成異常後，不會算進平均，會自動往前多抓一週。</p>' +
+      '<input id="pp-abn-reason" class="pp-txt" placeholder="原因，例如：颱風、捷運停駛">' +
+      '<div class="pp-dlg-btns"><button type="button" class="pp-mini" onclick="prepAbnSave(false)">只標 ' + esc(c.st.name) + '</button><button type="button" class="pp-mini" onclick="prepAbnSave(true)">全部站都標</button><button type="button" class="pp-mini ghost" onclick="prepAbnClose()">取消</button></div>';
+  return '<div class="pp-dlg" role="dialog" aria-label="標記異常日" onclick="if(event.target===this)prepAbnClose()"><div class="pp-dlg-box"><div class="pp-dlg-t">' + ppLabel(c.d) + '　' + esc(c.st.name) + '</div>' + body + '</div></div>';
+}
+function prepAbnOpen(si, d) { prepAbnCtx = { st:PREP.active[si], d }; prepRender(); setTimeout(() => { const i = document.getElementById('pp-abn-reason'); if (i) i.focus(); }, 50); }
+function prepAbnClose() { prepAbnCtx = null; prepRender(); }
+async function prepAbnSave(all) {
+  const c = prepAbnCtx; if (!c) return;
+  const reason = (document.getElementById('pp-abn-reason') || {}).value || '';
+  prepAbnCtx = null;
+  const row = PREP.abnRows + 1;
+  try {
+    const mcp = await getMcp(); if (!mcp) throw { code:'not_granted' };
+    await mcp.callTool(SHEETS_SERVER, 'update_values', { spreadsheetId:PREP_FILE, range:'異常日!A' + row + ':D' + row, values:[[c.d.replace(/-/g, '/'), all ? '全部' : c.st.name, reason.trim(), ppStamp()]] });
+    PREP.msg = '✅ 已標記 ' + ppShort(c.d) + ' 為異常' + (all ? '（全部站）' : '（' + c.st.name + '）');
+  } catch (e) { PREP.msg = '⚠️ 標記失敗：' + mcpErrorText(e); }
+  await prepLoad();
+}
+async function prepAbnClear() {
+  const c = prepAbnCtx; if (!c) return;
+  const key = PREP.abn[c.d + '|' + c.st.name] ? c.d + '|' + c.st.name : c.d + '|全部';
+  const ab = PREP.abn[key]; prepAbnCtx = null;
+  if (!ab) { prepRender(); return; }
+  try {
+    const mcp = await getMcp(); if (!mcp) throw { code:'not_granted' };
+    await mcp.callTool(SHEETS_SERVER, 'update_values', { spreadsheetId:PREP_FILE, range:'異常日!A' + ab.row + ':D' + ab.row, values:[['', '', '', '']] });
+    PREP.msg = '✅ 已取消 ' + ppShort(c.d) + ' 的異常標記';
+  } catch (e) { PREP.msg = '⚠️ 取消失敗：' + mcpErrorText(e); }
+  await prepLoad();
+}
+
+async function prepSave() {
+  const cfg = PREP.cfg; if (!cfg) return;
+  const btn = document.getElementById('pp-save'); if (btn) { btn.disabled = true; btn.textContent = '⏳ 存檔中…'; }
+  const stamp = ppStamp();
+  const mcp = await getMcp();
+  const data = prepCompute();
+  const lines = data.map(s => {
+    const fins = s.rows.map(r => r.fin || 0), sugs = s.rows.map(r => r.f.sug);
+    return { key:s.st.name, vals:[PREP.date.replace(/-/g, '/'), s.st.name, PREP.weather].concat(fins, [fins.reduce((a, b) => a + b, 0), stamp], sugs) };
+  });
+  const waves = cfg.items.map(it => prepWave(it));
+  if (waves.some(w => w != null)) {
+    const w = waves.map(x => x == null ? '' : x);
+    lines.push({ key:WAVE_KEY, vals:[PREP.date.replace(/-/g, '/'), WAVE_KEY, PREP.weather].concat(w, [waves.reduce((a, b) => a + (b || 0), 0), stamp]) });
+  }
+  let nextRow = PREP.recRows + 1, ok = 0, fail = '';
+  for (const ln of lines) {
+    const ex = PREP.rec[PREP.date + '|' + ln.key];
+    const row = ex ? ex.row : nextRow++;
+    try {
+      if (!mcp) throw { code:'not_granted' };
+      await mcp.callTool(SHEETS_SERVER, 'update_values', { spreadsheetId:PREP_FILE, range:'每日備餐!A' + row + ':' + colLetter(ln.vals.length - 1) + row, values:[ln.vals] });
+      ok++;
+    } catch (e) { console.error('prep save', e); fail = mcpErrorText(e); break; }
+  }
+  await prepLoad();
+  PREP.msg = fail ? '⚠️ 存檔失敗（已存 ' + ok + ' 列）：' + fail : '✅ 已存回報表「每日備餐」分頁';
+  PREP.edits = {}; PREP.waveEdits = {};
+  prepRender();
+}
+function prepInit() { prepLoad(); }
+
+// ═══════════════════════════════
+// 連結與檔案（讀「常用連結」分頁；最新收支帳自動帶入）
+// ═══════════════════════════════
+const LK = { started:false, loading:false, err:'', rows:[], latestAc:null };
+function lkInit() { if (!LK.started) { LK.started = true; lkLoad(); } }
+async function lkLoad() {
+  LK.loading = true; LK.err = ''; lkRender();
+  try {
+    const [v, reg] = await Promise.all([readRange('常用連結!A1:D300', PREP_FILE), readRange('收支帳表清單!A1:C300', PREP_FILE).catch(() => [])]);
+    LK.rows = v.slice(1).map(r => ({ cat:String(r[0] || '').trim() || '其他', name:String(r[1] || '').trim(), desc:String(r[2] || '').trim(), url:String(r[3] || '').trim() }))
+      .filter(x => x.name && /^https:\/\//.test(x.url));
+    const months = reg.slice(1).map(r => ({ ym:ppYM(r[0]), id:acId(r[1]), note:String(r[2] || '').trim() })).filter(x => x.ym && x.id).sort((a, b) => a.ym < b.ym ? 1 : -1);
+    LK.latestAc = months[0] || null;
+  } catch (e) { LK.err = mcpErrorText(e); }
+  LK.loading = false; lkRender();
+}
+function lkIcon(u) {
+  if (u.includes('script.google.com')) return '⚙️';
+  if (u.includes('/spreadsheets/')) return '📊';
+  if (u.includes('/document/')) return '📝';
+  if (u.includes('/folders/')) return '📁';
+  if (u.includes('notion')) return '📓';
+  return '🔗';
+}
+function lkCard(x, hot) {
+  return '<a class="lk-a' + (hot ? ' hot' : '') + '" href="' + esc(x.url) + '" target="_blank" rel="noopener"><span class="lk-ic">' + lkIcon(x.url) + '</span><span><div class="lk-t">' + esc(x.name) + '</div>' + (x.desc ? '<div class="lk-d">' + esc(x.desc) + '</div>' : '') + '</span></a>';
+}
+function lkRender() {
+  const el = document.getElementById('lk-app'); if (!el) return;
+  if (LK.loading) { el.innerHTML = '<div class="pp-empty">⏳ 讀取常用連結中…</div>'; return; }
+  if (LK.err) { el.innerHTML = '<div class="pp-empty">⚠️ ' + esc(LK.err) + '<br><br><button class="pp-save" style="margin:0" onclick="lkLoad()">重新讀取</button></div>'; return; }
+  const groups = [];
+  LK.rows.forEach(x => { let g = groups.find(g => g.cat === x.cat); if (!g) groups.push(g = { cat:x.cat, items:[] }); g.items.push(x); });
+  if (LK.latestAc) {
+    const [y, m] = LK.latestAc.ym.split('-');
+    const card = { name:'最新收支帳：' + y + ' 年 ' + Number(m) + ' 月', desc:'自動抓「收支帳表清單」最新一個月', url:'https://docs.google.com/spreadsheets/d/' + LK.latestAc.id + '/edit', hot:true };
+    let g = groups.find(g => g.cat === '收支帳'); if (!g) groups.push(g = { cat:'收支帳', items:[] });
+    g.items.unshift(card);
+  }
+  const sheetUrl = 'https://docs.google.com/spreadsheets/d/' + PREP_FILE + '/edit';
+  el.innerHTML = '<div class="ov-head"><h2>連結與檔案</h2><span class="sub">共 ' + LK.rows.length + ' 個連結</span><div class="ov-nav">' +
+    '<a class="pp-mini" style="display:inline-flex;align-items:center;text-decoration:none" href="' + sheetUrl + '" target="_blank" rel="noopener">✏️ 編輯連結（公司報表「常用連結」分頁）</a>' +
+    '<button type="button" onclick="LK.started=false;lkInit()">↻</button></div></div>' +
+    groups.map(g => '<div class="lk-grp"><div class="section-title">' + esc(g.cat) + '</div><div class="lk-grid">' + g.items.map(x => lkCard(x, x.hot)).join('') + '</div></div>').join('');
+}
+
+
+// ═══════════════════════════════
+// 收支帳表：營收（報表系統）－ 支出（每月收支帳表總表）－ 薪資（打卡檔薪資申請總表）
+// ═══════════════════════════════
+const AC = { started:false, loading:false, err:'', list:[], salaryFile:'', exclude:[], months:{}, ym:'' };
+function acId(v) { const m = String(v || '').match(/\/d\/([A-Za-z0-9_-]{20,})/); return m ? m[1] : (/^[A-Za-z0-9_-]{20,}$/.test(String(v || '').trim()) ? String(v).trim() : ''); }
+function acInit() { if (!AC.started) { AC.started = true; acLoad(); } }
+async function acLoad() {
+  AC.loading = true; AC.err = ''; acRender();
+  try {
+    const reg = await readRange('收支帳表清單!A1:F300', PREP_FILE);
+    AC.list = []; AC.salaryFile = ''; AC.exclude = ['薪資_正職', '薪資_工讀'];
+    reg.slice(1).forEach(r => {
+      const m = String(r[0] || '').trim().match(/^(\d{4})[\/\-](\d{1,2})/); const id = acId(r[1]);
+      if (m && id) AC.list.push({ ym:m[1] + '-' + m[2].padStart(2, '0'), id });
+      const k = String(r[4] || '').trim();
+      if (k.startsWith('薪資資料檔案ID')) AC.salaryFile = acId(r[5]);
+      if (k.startsWith('排除的廠商')) AC.exclude = String(r[5] || '').split(/[、,，\s]+/).filter(Boolean);
+    });
+    AC.list.sort((a, b) => a.ym < b.ym ? -1 : 1);
+    if (!AC.ym && AC.list.length) AC.ym = AC.list[AC.list.length - 1].ym;
+    await Promise.all(AC.list.map(e => acLoadMonth(e)));
+  } catch (e) { console.error('ac load', e); AC.err = mcpErrorText(e); }
+  AC.loading = false; acRender();
+}
+async function acLoadMonth(e) {
+  const mo = { ym:e.ym, cats:{}, vendors:{}, salary:null, salaryErr:'', err:'', excluded:0 };
+  AC.months[e.ym] = mo;
+  try {
+    const v = await readRange('總表!A1:J3000', e.id);
+    const head = (v[0] || []).map(x => String(x || '').replace(/\s+/g, ''));
+    const cCat = head.indexOf('分類'), cVen = head.indexOf('廠商');
+    const cA = head.findIndex(h => h.startsWith('進貨未支付')), cB = head.findIndex(h => h.startsWith('貨款支付'));
+    v.slice(1).forEach(r => {
+      const cat = String(r[cCat] || '').trim(), ven = String(r[cVen] || '').trim();
+      if (!cat || cat === '營業額' || cat === '淨利') return;
+      const amt = (ppNum(r[cA]) || 0) + (ppNum(r[cB]) || 0);
+      if (!amt) return;
+      if (AC.exclude.includes(ven)) { mo.excluded += amt; return; }
+      mo.cats[cat] = (mo.cats[cat] || 0) + amt;
+      const k = cat + '|' + (ven || '（未填廠商）');
+      mo.vendors[k] = (mo.vendors[k] || 0) + amt;
+    });
+  } catch (err) { mo.err = mcpErrorText(err); }
+  if (AC.salaryFile) {
+    const [y, m] = e.ym.split('-').map(Number);
+    const tab = (y - 1911) + '年' + String(m).padStart(2, '0') + '月薪資申請總表';
+    try {
+      const v = await readRange(tab + '!A1:L200', AC.salaryFile);
+      const hi = v.findIndex(r => (r || []).some(x => String(x || '').includes('應領款項合計')));
+      if (hi < 0) throw { code:'tool_error', message:'找不到「應領款項合計」欄' };
+      const col = v[hi].findIndex(x => String(x || '').includes('應領款項合計'));
+      const totRow = v.slice(hi + 1).find(r => /^(總計|合計)$/.test(String((r || [])[0] || '').trim()));
+      if (totRow) mo.salary = ppNum(totRow[col]) || 0;
+      else { let s = 0; for (const r of v.slice(hi + 1)) { if (!String((r || [])[0] || '').trim()) break; s += ppNum(r[col]) || 0; } mo.salary = s; }
+    } catch (err) { mo.salaryErr = '讀不到「' + tab + '」'; }
+  }
+}
+function acRevenue(ym) {
+  if (!PREP.cfg) return null;
+  let s = 0, any = false;
+  PREP.cfg.stations.forEach(st => Object.entries(PREP.left[st.name] || {}).forEach(([d, r]) => { if (d.startsWith(ym) && r._rev != null) { s += r._rev; any = true; } }));
+  return any ? s : null;
+}
+function acSummary(ym) {
+  const mo = AC.months[ym]; if (!mo) return null;
+  const rev = acRevenue(ym);
+  const cat = n => mo.cats[n] || 0;
+  const otherCats = Object.keys(mo.cats).filter(c => !['原料費', '管銷費', '能源費'].includes(c));
+  const other = otherCats.reduce((a, c) => a + mo.cats[c], 0);
+  const insurance = Object.entries(mo.vendors).filter(([k]) => k.includes('勞健保')).reduce((a, [, v]) => a + v, 0);
+  const salary = mo.salary || 0;
+  const rentRows = (PREP.cfg ? PREP.cfg.stations.map(st => st.name) : []).map(n => ({ n, s:siteFor(n, ym) })).filter(x => x.s && x.s.rent);
+  const rent = rentRows.reduce((a, x) => a + x.s.rent, 0);
+  const rentNote = rentRows.map(x => x.n + ' ' + x.s.rent.toLocaleString()).join('、');
+  const expense = cat('原料費') + cat('管銷費') + cat('能源費') + other + salary + rent;
+  return { ym, rev, food:cat('原料費'), admin:cat('管銷費'), energy:cat('能源費'), other, otherCats, salary, insurance, rent, rentNote, expense, net:rev == null ? null : rev - expense, mo };
+}
+
+function acRender() {
+  const el = document.getElementById('ac-app'); if (!el) return;
+  if (AC.loading || (AC.started && !PREP.cfg && !PREP.err)) { el.innerHTML = '<div class="pp-empty">⏳ 讀取收支帳與薪資中…（每個月一個檔案，第一次會比較久）</div>'; return; }
+  if (AC.err) { el.innerHTML = '<div class="pp-empty">⚠️ ' + esc(AC.err) + '<br><br><button class="pp-save" style="margin:0" onclick="acLoad()">重新讀取</button></div>'; return; }
+  if (!AC.list.length) { el.innerHTML = '<div class="pp-empty">「收支帳表清單」分頁還沒有任何月份。</div>'; return; }
+  const idx = AC.list.findIndex(e => e.ym === AC.ym);
+  const S = acSummary(AC.ym), P = idx > 0 ? acSummary(AC.list[idx - 1].ym) : null;
+  const [Y, M] = AC.ym.split('-');
+  const pct = (a, b) => b ? (a / b * 100) : 0;
+  const delta = (a, b, lowerBetter) => { if (b == null || !b) return '<span class="sub">—</span>'; const d = a - b, p = Math.round(d / Math.abs(b) * 100); const good = lowerBetter ? d <= 0 : d >= 0; return '<span class="' + (good ? 'ov-up' : 'ov-dn') + '">' + (d >= 0 ? '↑' : '↓') + ' ' + Math.abs(p) + '%</span>'; };
+  const head = '<div class="ov-head"><h2>' + Y + ' 年 ' + Number(M) + ' 月損益</h2><span class="sub">捷運四站合計・收支帳＋打卡薪資＋報表營業額</span>' +
+    '<div class="ov-nav"><button type="button" aria-label="上個月" onclick="acGo(-1)"' + (idx <= 0 ? ' disabled' : '') + '>◀</button>' +
+    '<button type="button" aria-label="下個月" onclick="acGo(1)"' + (idx >= AC.list.length - 1 ? ' disabled' : '') + '>▶</button>' +
+    '<button type="button" onclick="AC.started=false;acInit()">↻ 重新讀取</button></div></div>';
+  const warns = [];
+  if (S.mo.err) warns.push('收支帳讀取失敗：' + S.mo.err);
+  if (S.mo.salaryErr) warns.push('薪資：' + S.mo.salaryErr + '，本月薪資以 0 計');
+  if (S.rev == null) warns.push('報表系統沒有這個月的營業額');
+  if (S.mo.excluded) warns.push('收支帳裡的薪資項目 ' + ovMoney(S.mo.excluded) + ' 已排除（改用打卡檔薪資）');
+  const warnHtml = warns.length ? '<div class="ac-warn">' + warns.map(esc).join('<br>') + '</div>' : '';
+  const rev = S.rev || 0;
+  const kpis = '<div class="ov-kpis">' +
+    '<div class="ov-kpi"><div class="k">營收</div><div class="v">' + ovMoney(rev) + '</div><div class="s">' + (P ? delta(rev, P.rev) + ' 較上月' : '') + '</div></div>' +
+    '<div class="ov-kpi"><div class="k">總支出</div><div class="v">' + ovMoney(S.expense) + '</div><div class="s">' + (P ? delta(S.expense, P.expense, true) + ' 較上月' : '') + '</div></div>' +
+    '<div class="ov-kpi"><div class="k">淨利</div><div class="v" style="color:' + (S.net >= 0 ? '#1a7a4a' : '#d33') + '">' + ovMoney(S.net) + '</div><div class="s">' + (P && P.net != null ? delta(S.net, P.net) + ' 較上月 ' + ovMoney(P.net) : '') + '</div></div>' +
+    '<div class="ov-kpi"><div class="k">淨利率</div><div class="v">' + (rev ? Math.round(S.net / rev * 1000) / 10 : 0) + '<small>%</small></div><div class="s">' + (P && P.rev ? '上月 ' + Math.round(P.net / P.rev * 1000) / 10 + '%' : '') + '</div></div>' +
+  '</div>';
+  const row = (name, a, b, cls, note, lowerBetter) => '<tr class="' + (cls || '') + '"><td>' + name + (note ? ' <span class="sub" style="font-size:11px;color:var(--sub)">' + note + '</span>' : '') + '</td><td>' + ovMoney(a) + '</td><td class="sub">' + (rev ? pct(a, rev).toFixed(1) + '%' : '—') + '</td><td class="sub">' + (b == null ? '—' : ovMoney(b)) + '</td><td>' + (b == null ? '—' : delta(a, b, lowerBetter)) + '</td></tr>';
+  const pl = '<div class="pp-card"><div class="pp-card-h">📒 損益表 <small>占營收 % ・與上月比較</small></div><div class="pp-scroll"><table class="ac-tbl"><thead><tr><th>項目</th><th>本月</th><th>占營收</th><th>上月</th><th>變化</th></tr></thead><tbody>' +
+    row('營收', rev, P ? P.rev : null, 'in') +
+    row('原料費', S.food, P ? P.food : null, '', '', true) +
+    row('薪資', S.salary, P ? P.salary : null, '', '打卡檔', true) +
+    row('房租', S.rent, P ? P.rent : null, '', S.rent ? '' : '房租設定沒有這個月', true) +
+    row('管銷費', S.admin, P ? P.admin : null, '', S.insurance ? '含勞健保 ' + ovMoney(S.insurance) : '', true) +
+    row('能源費', S.energy, P ? P.energy : null, '', '', true) +
+    (S.other ? row('其他', S.other, P ? P.other : null, '', S.otherCats.join('、'), true) : '') +
+    '<tr class="net"><td>淨利</td><td style="color:' + (S.net >= 0 ? '#1a7a4a' : '#d33') + '">' + ovMoney(S.net) + '</td><td>' + (rev ? pct(S.net, rev).toFixed(1) + '%' : '—') + '</td><td>' + (P && P.net != null ? ovMoney(P.net) : '—') + '</td><td>' + (P && P.net != null ? delta(S.net, P.net) : '—') + '</td></tr>' +
+    '</tbody></table></div></div>';
+  const ratio = (label, v, color, hint) => '<div class="ac-r"><div class="k">' + label + '</div><div class="v">' + (rev ? pct(v, rev).toFixed(1) : '0') + '<small style="font-size:14px;color:var(--sub)">%</small></div><div class="bar"><i style="width:' + Math.min(100, pct(v, rev)) + '%;background:' + color + '"></i></div><div class="s">' + ovMoney(v) + '・' + hint + '</div></div>';
+  const ratios = '<div class="section-title">成本占營收比例</div><div class="ac-ratio">' +
+    ratio('原料成本率', S.food, '#d85a30', '餐飲業常見 30–40%') +
+    ratio('人事成本率', S.salary + S.insurance, '#378add', '薪資＋勞健保') +
+    ratio('房租率', S.rent, '#7f77dd', S.rentNote ? '月租合計' : '房租設定沒有這個月') +
+    ratio('能源費率', S.energy, '#ba7517', '水電瓦斯電話網路') + '</div>';
+  // 廠商排行
+  const pv = P ? P.mo.vendors : {};
+  const vend = Object.entries(S.mo.vendors).sort((a, b) => b[1] - a[1]);
+  const vmax = vend.length ? vend[0][1] : 1;
+  const catColor = { '原料費':'#d85a30', '管銷費':'#7f77dd', '能源費':'#ba7517' };
+  const vendors = '<div class="pp-card"><div class="pp-card-h">🏷️ 廠商排行 <small>共 ' + vend.length + ' 項</small></div><div class="pp-scroll" style="max-height:520px;overflow-y:auto"><table class="ac-tbl"><thead><tr><th>廠商 / 項目</th><th>本月</th><th>上月</th><th>變化</th></tr></thead><tbody>' +
+    vend.map(([k, v]) => { const [c, n] = k.split('|'); const b = pv[k]; return '<tr><td><span class="ac-vbar" style="width:' + Math.max(4, v / vmax * 70) + 'px;background:' + (catColor[c] || '#888780') + '"></span>' + esc(n) + ' <span style="font-size:11px;color:var(--sub)">' + esc(c) + '</span></td><td>' + ovMoney(v) + '</td><td class="sub">' + (b ? ovMoney(b) : '—') + '</td><td>' + (b ? delta(v, b, true) : '<span class="sub">新</span>') + '</td></tr>'; }).join('') +
+    '</tbody></table></div></div>';
+  // 月份趨勢
+  const all = AC.list.map(e => acSummary(e.ym)).filter(Boolean);
+  const tmax = Math.max(1, ...all.map(x => Math.max(x.rev || 0, x.expense)));
+  const trend = '<div class="pp-card"><div class="pp-card-h">📈 月份趨勢 <small>點月份可切換</small></div><div style="padding:6px 14px 12px"><div class="ac-trend">' +
+    all.map(x => '<div class="ac-mo' + (x.ym === AC.ym ? ' on' : '') + '" onclick="acPick(\'' + x.ym + '\')" title="' + x.ym + ' 營收 ' + ovMoney(x.rev) + '・支出 ' + ovMoney(x.expense) + '・淨利 ' + ovMoney(x.net) + '">' +
+      '<span class="nt" style="color:' + ((x.net || 0) >= 0 ? '#1a7a4a' : '#d33') + '">' + (x.net == null ? '' : (x.net >= 0 ? '+' : '') + Math.round(x.net / 1000) + 'k') + '</span>' +
+      '<div class="bars"><i style="height:' + ((x.rev || 0) / tmax * 160) + 'px;background:#2ed87a"></i><i style="height:' + (x.expense / tmax * 160) + 'px;background:#ff6b6b"></i></div>' +
+      '<span class="lb">' + Number(x.ym.slice(5)) + ' 月</span></div>').join('') +
+    '</div><div class="ov-lg"><span><i style="background:#2ed87a"></i>營收</span><span><i style="background:#ff6b6b"></i>支出</span><span>上方數字＝淨利</span></div></div></div>';
+  el.innerHTML = head + warnHtml + kpis + '<div class="ac-two">' + pl + trend + '</div>' + ratios + vendors;
+}
+function acGo(n) { const i = AC.list.findIndex(e => e.ym === AC.ym) + n; if (i >= 0 && i < AC.list.length) { AC.ym = AC.list[i].ym; acRender(); } }
+function acPick(ym) { AC.ym = ym; acRender(); }
+
+
+// ═══════════════════════════════
+// 總覽＆衝刺（營業額 = 各站分頁「現金總計」− 零用金）
+// ═══════════════════════════════
+const OV = { ym:'', targets:{}, tgRows:1, msg:'' };
+// 房租設定：站別、月租、每日營業目標、開始月份、結束月份（同站多列＝換約，取生效中最新的一列）
+const SITE = { rows:[] };
+function ppYM(raw) { const m = String(raw || '').trim().match(/^(\d{4})[\/\-.](\d{1,2})/); return m ? m[1] + '-' + m[2].padStart(2, '0') : ''; }
+function ppParseSite(v) {
+  const head = (v[0] || []).map(x => String(x || '').trim());
+  const c = n => head.findIndex(h => h.startsWith(n));
+  const ci = { st:c('站別'), rent:c('月租'), daily:c('每日營業目標'), s:c('開始月份'), e:c('結束月份') };
+  return (v || []).slice(1).map(r => ({ st:String(r[ci.st] || '').trim(), rent:ppNum(r[ci.rent]), daily:ppNum(r[ci.daily]), start:ppYM(r[ci.s]), end:ppYM(r[ci.e]) }))
+    .filter(x => x.st && x.start);
+}
+function siteFor(stName, ym) {
+  return SITE.rows.filter(x => x.st === stName && x.start <= ym && (!x.end || ym <= x.end)).sort((a, b) => a.start < b.start ? 1 : -1)[0] || null;
+}
+function ovWorkdays(ym) { let n = 0; const last = ovMonthDays(ym); for (let d = 1; d <= last; d++) { const w = ppDate(ym + '-' + String(d).padStart(2, '0')).getDay(); if (w % 6 !== 0) n++; } return n; }
+const OV_COLORS = { '台北車站':'#378add', '南京復興':'#d85a30', '新埔':'#1d9e75', '板橋':'#7f77dd', '中山':'#639922' };
+const OV_EXTRA = ['#ba7517', '#d4537e', '#888780'];
+function ovColor(name, i) { return OV_COLORS[name] || OV_EXTRA[i % OV_EXTRA.length]; }
+function ovParseTargets(v) {
+  OV.targets = {}; OV.tgRows = Math.max((v || []).length, 1);
+  (v || []).slice(1).forEach((row, i) => {
+    const m = String(row[0] || '').trim().match(/^(\d{4})[\/\-](\d{1,2})/); const st = String(row[1] || '').trim();
+    if (!m || !st) return;
+    OV.targets[m[1] + '-' + m[2].padStart(2, '0') + '|' + st] = { row:i + 2, val:ppNum(row[2]) };
+  });
+}
+function ovMonthDays(ym) { const [y, m] = ym.split('-').map(Number); return new Date(y, m, 0).getDate(); }
+function ovShift(ym, n) { const [y, m] = ym.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
+function ovMoney(n) { return '$' + Math.round(n || 0).toLocaleString(); }
+function ovPct(a, b) { if (!b) return ''; const p = Math.round((a - b) / b * 100); return '<span class="' + (p >= 0 ? 'ov-up' : 'ov-dn') + '">' + (p >= 0 ? '↑' : '↓') + ' ' + Math.abs(p) + '%</span>'; }
+
+function ovRender() {
+  const el = document.getElementById('ov-app'); if (!el) return;
+  if (!PREP.cfg) {
+    el.innerHTML = PREP.err ? '<div class="pp-empty">⚠️ ' + esc(PREP.err) + '<br><br><button class="pp-save" style="margin:0" onclick="prepLoad()">重新讀取</button></div>' : '<div class="pp-empty">⏳ 讀取營業額中…</div>';
+    return;
+  }
+  const now = new Date(); const thisYM = ppFmt(now).slice(0, 7);
+  if (!OV.ym) OV.ym = thisYM;
+  const ym = OV.ym, last = ovMonthDays(ym), prevYM = ovShift(ym, -1);
+  const monthEnd = ym + '-' + String(last).padStart(2, '0');
+  const revOf = (st, d) => { const r = (PREP.left[st.name] || {})[d]; return r && r._rev != null ? r._rev : null; };
+  // 顯示：這個月已啟用的站，或這個月有營業資料的站（例如中山站 2026 上半年）
+  const hasData = st => Object.keys(PREP.left[st.name] || {}).some(d => d.startsWith(ym) && revOf(st, d) != null);
+  const stations = PREP.cfg.stations.filter(st => !st.start || st.start <= monthEnd || hasData(st));
+
+  // 本月有資料的日期
+  const days = []; for (let d = 1; d <= last; d++) days.push(ym + '-' + String(d).padStart(2, '0'));
+  const dataDays = days.filter(d => stations.some(st => revOf(st, d) != null));
+  const latest = dataDays[dataDays.length - 1] || '';
+  const latestDay = latest ? Number(latest.slice(8)) : 0;
+  const isCur = ym === thisYM;
+  // 剩餘工作天（最新資料日之後，到月底的週一～五）
+  const remain = days.filter(d => d > (latest || ym + '-00') && ppDate(d).getDay() % 6 !== 0).length;
+
+  const per = stations.map((st, i) => {
+    const cur = days.reduce((a, d) => a + (revOf(st, d) || 0), 0);
+    const n = days.filter(d => revOf(st, d) != null).length;
+    const prevSame = Array.from({ length:Math.min(latestDay, ovMonthDays(prevYM)) }, (_, k) => prevYM + '-' + String(k + 1).padStart(2, '0')).reduce((a, d) => a + (revOf(st, d) || 0), 0);
+    const prevAll = Array.from({ length:ovMonthDays(prevYM) }, (_, k) => prevYM + '-' + String(k + 1).padStart(2, '0')).reduce((a, d) => a + (revOf(st, d) || 0), 0);
+    const avg = n ? cur / n : 0;
+    const proj = isCur ? cur + avg * remain : cur;
+    const tg = OV.targets[ym + '|' + st.name];
+    const site = siteFor(st.name, ym);
+    const defTarget = site && site.daily ? site.daily * ovWorkdays(ym) : Math.round(prevAll / 1000) * 1000;
+    const defLabel = site && site.daily ? '預設＝每日 ' + site.daily.toLocaleString() + ' × ' + ovWorkdays(ym) + ' 工作天' : '預設＝上月營收';
+    const target = tg && tg.val ? tg.val : defTarget;
+    return { st, i, cur, n, avg, prevSame, prevAll, proj, target, isDefault:!(tg && tg.val), defLabel };
+  });
+  const sum = k => per.reduce((a, p) => a + p[k], 0);
+  const totCur = sum('cur'), totPrevSame = sum('prevSame'), totProj = sum('proj'), totTarget = sum('target');
+  const latestTot = latest ? stations.reduce((a, st) => a + (revOf(st, latest) || 0), 0) : 0;
+  const lastWk = latest ? stations.reduce((a, st) => a + (revOf(st, ppAdd(latest, -7)) || 0), 0) : 0;
+
+  const [Y, M] = ym.split('-');
+  const head = '<div class="ov-head"><h2>' + Y + ' 年 ' + Number(M) + ' 月營收</h2><span class="sub">' +
+    (latest ? '資料到 ' + ppLabel(latest) + (isCur ? '・剩 ' + remain + ' 個工作天' : '') : '這個月還沒有資料') +
+    (PREP.oldDays.length ? '・' + (PREP.oldDays.length > 4 ? PREP.oldDays.length + ' 天' : PREP.oldDays.map(ppShort).join('、')) + ' 的日報從舊報表補上' : '') + '</span>' +
+    '<div class="ov-nav"><button type="button" aria-label="上個月" onclick="ovGo(-1)">◀</button>' +
+    '<button type="button" onclick="ovGo(0)"' + (isCur ? ' disabled' : '') + '>本月</button>' +
+    '<button type="button" aria-label="下個月" onclick="ovGo(1)"' + (isCur ? ' disabled' : '') + '>▶</button></div></div>';
+
+  const kpis = '<div class="ov-kpis">' +
+    '<div class="ov-kpi"><div class="k">' + (latest ? ppLabel(latest) + ' 營收' : '最新一天營收') + '</div><div class="v">' + ovMoney(latestTot) + '</div><div class="s">' + (lastWk ? ovPct(latestTot, lastWk) + ' 較上週同日 ' + ovMoney(lastWk) : '上週同日無資料') + '</div></div>' +
+    '<div class="ov-kpi"><div class="k">本月累積（' + dataDays.length + ' 個營業日）</div><div class="v">' + ovMoney(totCur) + '</div><div class="s">' + (totPrevSame ? ovPct(totCur, totPrevSame) + ' 較上月同期 ' + ovMoney(totPrevSame) : '上月同期無資料') + '</div></div>' +
+    '<div class="ov-kpi"><div class="k">' + (isCur ? '推算月底營收' : '整月營收') + '</div><div class="v">' + ovMoney(totProj) + '</div><div class="s">' + (isCur ? '依本月日均 × 剩餘工作天' : '已結束月份') + '</div></div>' +
+    '<div class="ov-kpi"><div class="k">目標達成率</div><div class="v">' + (totTarget ? Math.round(totCur / totTarget * 100) : 0) + '<small>%</small></div><div class="s">目標 ' + ovMoney(totTarget) + (isCur && totTarget ? '・推算 ' + Math.round(totProj / totTarget * 100) + '%' : '') + '</div></div>' +
+  '</div>';
+
+  const cards = '<div class="section-title">各站月度衝刺</div><div class="ov-grid">' + per.map(p => {
+    const pct = p.target ? Math.min(100, p.cur / p.target * 100) : 0;
+    const ppct = p.target ? Math.min(100, p.proj / p.target * 100) : 0;
+    const gap = p.target - p.cur;
+    const need = isCur && remain && gap > 0 ? gap / remain : 0;
+    const color = ovColor(p.st.name, p.i);
+    return '<div class="ov-st"><div class="ov-st-h"><span class="ov-st-n">🚇 ' + esc(p.st.name) + '</span><span class="ov-st-v">' + ovMoney(p.cur) + '</span></div>' +
+      '<div class="ov-bar"><div class="f" style="width:' + pct + '%;background:' + color + '"></div>' + (isCur ? '<div class="p" style="width:' + ppct + '%" title="推算月底"></div>' : '') +
+      '<span class="t">' + Math.round(p.target ? p.cur / p.target * 100 : 0) + '%</span></div>' +
+      '<div class="ov-rows">' +
+        '<span>月目標' + (p.isDefault ? '<br><small style="font-size:11px">' + esc(p.defLabel) + '</small>' : '') + '</span><span class="ov-tg"><input type="number" inputmode="numeric" step="1000" class="' + (p.isDefault ? 'def' : '') + '" value="' + p.target + '" aria-label="' + esc(p.st.name) + ' 月目標" onchange="ovSetTarget(\'' + esc(p.st.name) + '\',this.value)"></span>' +
+        (isCur ? '<span>推算月底</span><b>' + ovMoney(p.proj) + '</b>' : '') +
+        '<span>' + (gap > 0 ? '還差' : '已超過') + '</span><b class="' + (gap > 0 ? '' : 'ov-up') + '">' + ovMoney(Math.abs(gap)) + '</b>' +
+        (need ? '<span>剩餘每天需要</span><b>' + ovMoney(need) + '</b>' : '') +
+        '<span>本月日均（' + p.n + ' 天）</span><b>' + ovMoney(p.avg) + '</b>' +
+        '<span>較上月同期</span><b>' + (p.prevSame ? ovPct(p.cur, p.prevSame) : '—') + '</b>' +
+      '</div></div>';
+  }).join('') + '</div>';
+
+  // 每日營收（只畫週一～五）
+  const wd = days.filter(d => ppDate(d).getDay() % 6 !== 0);
+  const totals = wd.map(d => stations.reduce((a, st) => a + (revOf(st, d) || 0), 0));
+  const max = Math.max(1, ...totals);
+  const todayKey = ppFmt(now);
+  const chart = '<div class="section-title">每日營收</div><div class="ov-chart"><div class="ov-cols">' + wd.map((d, k) => {
+    const segs = stations.map((st, i) => { const v = revOf(st, d) || 0; return v ? '<i style="height:' + (v / max * 180) + 'px;background:' + ovColor(st.name, i) + '" title="' + esc(st.name) + ' ' + ovMoney(v) + '"></i>' : ''; }).join('');
+    return '<div class="ov-col' + (d === todayKey ? ' today' : '') + '" title="' + ppLabel(d) + ' ' + ovMoney(totals[k]) + '">' +
+      (totals[k] ? '<span class="tot">' + Math.round(totals[k] / 1000) + 'k</span>' : '') + '<div class="stk">' + segs + '</div><span class="d">' + Number(d.slice(8)) + '</span></div>';
+  }).join('') + '</div><div class="ov-lg">' + stations.map((st, i) => '<span><i style="background:' + ovColor(st.name, i) + '"></i>' + esc(st.name) + '</span>').join('') +
+    '<span style="margin-left:auto">營業額＝現金總計 − 零用金 ' + CASH_FLOAT.toLocaleString() + '</span></div></div>';
+
+  el.innerHTML = head + (OV.msg ? '<div class="pp-state" style="margin-bottom:10px"><b>' + esc(OV.msg) + '</b></div>' : '') + kpis + cards + chart;
+}
+function ovGo(n) { const thisYM = ppFmt(new Date()).slice(0, 7); OV.ym = n === 0 ? thisYM : ovShift(OV.ym, n); if (OV.ym > thisYM) OV.ym = thisYM; OV.msg = ''; ovRender(); }
+async function ovSetTarget(stName, v) {
+  const val = Math.max(0, Math.round(ppNum(v) || 0));
+  const key = OV.ym + '|' + stName, ex = OV.targets[key];
+  const row = ex ? ex.row : ++OV.tgRows;
+  OV.targets[key] = { row, val }; ovRender();
+  try {
+    const mcp = await getMcp(); if (!mcp) throw { code:'not_granted' };
+    await mcp.callTool(SHEETS_SERVER, 'update_values', { spreadsheetId:PREP_FILE, range:'營收目標!A' + row + ':D' + row, values:[[OV.ym.replace('-', '/'), stName, val, ppStamp()]] });
+    OV.msg = '✅ 已儲存 ' + stName + ' 的月目標';
+  } catch (e) { OV.msg = '⚠️ 目標儲存失敗：' + mcpErrorText(e); }
+  ovRender();
+}
+
+// ═══════════════════════════════
+// 班表：讀取
+// ═══════════════════════════════
+async function diagAPI() {
+  const out = document.getElementById('diag-out');
+  out.style.display = 'block';
+  out.textContent = '⏳ 呼叫中…';
+  try {
+    const json = await fetchSheetData();
+    const today = toMD(new Date().getFullYear() + '/' + (new Date().getMonth()+1) + '/' + new Date().getDate());
+    const td = json.stall.days.find(d => d.date === today);
+    out.textContent = '✅ Google Sheets 連線成功\n擺攤組 ' + json.stall.people.length + ' 人、' + json.stall.days.length + ' 天'
+      + (json.kitchen ? '\n製餐組 ' + json.kitchen.people.length + ' 人、' + json.kitchen.days.length + ' 天' : '\n製餐組：讀不到')
+      + (td ? '\n今天 ' + today + '：' + Object.entries(td.assignments).filter(([,v]) => v).map(([k,v]) => k + ' ' + v).join('、') : '');
+  } catch(e) {
+    out.textContent = '❌ ' + mcpErrorText(e);
+  }
+}
+
+// 把 API 的日期統一轉成「M/D」（相容 12/8、2026/12/8、Date 字串）
+function toMD(raw) {
+  const str = String(raw || '').trim();
+  if (!str) return '';
+  const p = str.split('/');
+  if (p.length === 2 && /^\d+$/.test(p[0]) && /^\d+$/.test(p[1])) return Number(p[0]) + '/' + Number(p[1]);
+  if (p.length === 3 && /^\d+$/.test(p[1]) && /^\d+$/.test(p[2])) return Number(p[1]) + '/' + Number(p[2]);
+  const d = new Date(str.replace(/\s*\(.*\)\s*$/, ''));
+  if (!isNaN(d)) return (d.getMonth() + 1) + '/' + d.getDate();
+  return str;
+}
+
+async function loadFromAPI() {
+  const statusEl = document.getElementById('api-status');
+  if (statusEl) statusEl.textContent = '⏳ 從 Google Sheet 讀取中…';
+  try {
+    const json = await fetchSheetData();
+    window._stallRaw = json.stall || null;
+    window._kitchenRaw = json.kitchen || null;
+    window._syncedAt = new Date();
+    const hhmm = String(window._syncedAt.getHours()).padStart(2, '0') + ':' + String(window._syncedAt.getMinutes()).padStart(2, '0');
+    if (statusEl) statusEl.textContent = '✅ 已同步 ' + hhmm;
+    const lu = document.getElementById('last-updated');
+    if (lu) lu.textContent = '最後更新：' + hhmm;
+  } catch (e) {
+    if (statusEl) statusEl.textContent = '⚠️ ' + mcpErrorText(e);
+    console.error('班表讀取失敗:', e);
+  }
+  renderSchedule();
+}
+
+// ═══════════════════════════════
+// 班表：寫回 Sheet
+// ═══════════════════════════════
+async function postToAPI(payload) {
+  // payload = {type:'stall'|'kitchen', date:'M/D', person, value}
+  const mcp = await getMcp();
+  if (!mcp) { console.error('POST: 連接器不可用'); return false; }
+  try {
+    const isStall = payload.type === 'stall';
+    const tab = monthTab(isStall ? '擺攤組' : '製餐組');
+    const values = await readRange(tab + '!A1:AZ45');
+    const peopleRowIdx = isStall ? 0 : 1;
+    const col = (values[peopleRowIdx] || []).findIndex((v, i) => i > 0 && String(v).trim() === payload.person);
+    if (col < 1) throw { code: 'tool_error', message: '找不到人員：' + payload.person };
+    let row = -1;
+    for (let r = peopleRowIdx + 1; r < values.length; r++) {
+      if (toMD((values[r] || [])[0]) === toMD(payload.date)) { row = r; break; }
+    }
+    if (row < 0) throw { code: 'tool_error', message: '找不到日期：' + payload.date };
+    await mcp.callTool(SHEETS_SERVER, 'update_values', {
+      spreadsheetId: SHEET_ID,
+      range: tab + '!' + colLetter(col) + (row + 1),
+      values: [[String(payload.value ?? '')]],
+    });
+    return true;
+  } catch(e) {
+    console.error('POST error:', e);
+    const st = document.getElementById('api-status');
+    if (st) st.textContent = '⚠️ 寫回失敗：' + mcpErrorText(e);
+    return false;
+  }
+}
+
+// ═══════════════════════════════
+// 整月班表（擺攤：平日；製餐：平日＋週日備料）
+// ═══════════════════════════════
+const KITCHEN_COLORS = {
+  '煎台':['#f5c4b3','#712b13'], '熱組':['#f4c0d1','#72243e'],
+  '冷組':['#b5d4f4','#0c447c'], '飲包':['#9fe1cb','#085041'],
+};
+const STATION_COLORS = {
+  '台北車站':['#b5d4f4','#0c447c','北車'], '南京復興':['#f5c4b3','#712b13','南京'],
+  '新埔':['#9fe1cb','#085041','新埔'], '板橋':['#cecbf6','#3c3489','板橋'],
+  '中山':['#c0dd97','#27500a','中山'],
+};
+const TEMP_COL = '臨時支援';
+const OFF_COLOR = ['#e24b4a', '#ffffff'];      // 已排休：紅底白字
+const SHORT_COLOR = ['#fcebeb', '#a32d2d'];    // 缺人：淡紅底紅字
+const PREP_COLOR = ['#eeedfe', '#3c3489'];     // 備料
+const EXTRA_PALETTE = [['#fac775','#633806'],['#d3d1c7','#444441'],['#ed93b1','#4b1528'],['#85b7eb','#042c53'],['#5dcaa5','#04342c'],['#f0997b','#4a1b0c']];
+const SKIP_VALUES = ['', '休', '缺', '—', '-'];
+
+// 解析臨時支援格：「小明｜北車、阿華｜板橋」→ [{name, place}]
+function parseTemp(v) {
+  return String(v || '').split(/[、,，;；\n]+/).map(x => x.trim()).filter(Boolean).map(x => {
+    const m = x.split(/[｜|:：]/);
+    return m.length > 1 ? {name: m[0].trim(), place: m.slice(1).join('').trim()} : {name: x, place: ''};
+  });
+}
+function joinTemp(list) { return list.map(t => t.place ? t.name + '｜' + t.place : t.name).join('、'); }
+
+// 收集本月 Sheet 裡出現的「站別 / 工作內容」，未知的自動配色（出現 2 次以上才列入選單）
+function moCategories(kind) {
+  const raw = kind === 'stall' ? window._stallRaw : window._kitchenRaw;
+  const base = kind === 'stall'
+    ? stationDefs.map(st => ({key: st.name, label: st.label, short: STATION_COLORS[st.name][2], c: STATION_COLORS[st.name]}))
+    : Object.entries(KITCHEN_COLORS).map(([n, c]) => ({key: n, label: n, short: n, c}));
+  const known = v => kind === 'stall' ? !!matchStation(v) : (!!KITCHEN_COLORS[v] || v === '備料');
+  const count = {};
+  ((raw && raw.days) || []).forEach(d => Object.entries(d.assignments || {}).forEach(([pp, v]) => {
+    const vals = pp === TEMP_COL ? parseTemp(v).map(t => t.place) : [String(v || '').trim()];
+    vals.forEach(x => { if (x && !SKIP_VALUES.includes(x) && !known(x)) count[x] = (count[x] || 0) + 1; });
+  }));
+  const extras = Object.keys(count).filter(k => count[k] >= 2).sort();
+  return base.concat(extras.map((k, i) => ({key: k, label: k, short: k, c: EXTRA_PALETTE[i % EXTRA_PALETTE.length], extra: true})));
+}
+function moColorFor(kind, v, cats) {
+  v = String(v || '').trim();
+  if (kind === 'stall') {
+    const st = matchStation(v);
+    if (st) { const c = STATION_COLORS[st.name]; return [c[0], c[1], c[2]]; }
+  } else {
+    if (KITCHEN_COLORS[v]) return [KITCHEN_COLORS[v][0], KITCHEN_COLORS[v][1], v];
+    if (v === '備料') return [PREP_COLOR[0], PREP_COLOR[1], v];
+  }
+  const e = cats.find(c => c.key === v);
+  return e ? [e.c[0], e.c[1], v] : ['#eef1fb', '#5a6390', v];
+}
+function moChip(bg, fg, text) {
+  return '<span class="mo-chip" style="background:' + bg + ';color:' + fg + '">' + esc(text) + '</span>';
+}
+function moWeekRange(now) {
+  const dow = now.getDay();
+  const mon = new Date(now.getFullYear(), now.getMonth(), now.getDate() + ((dow === 0) ? -6 : 1 - dow));
+  const sun = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + 6);
+  return [mon, sun];
+}
+function buildMonthTable(kind, editable) {
+  const raw = kind === 'stall' ? window._stallRaw : window._kitchenRaw;
+  const now = new Date();
+  const y = now.getFullYear(), m = now.getMonth();
+  const W = '日一二三四五六';
+  if (!raw || !raw.people || !raw.people.length) return null;
+  const people = raw.people.filter(pp => pp !== TEMP_COL).concat(raw.people.includes(TEMP_COL) ? [TEMP_COL] : []);
+  const cats = moCategories(kind);
+  const byDate = {};
+  (raw.days || []).forEach(d => { byDate[d.date] = d.assignments || {}; });
+  const [wkMon, wkSun] = moWeekRange(now);
+  const todayKey = (m + 1) + '/' + now.getDate();
+  const last = new Date(y, m + 1, 0).getDate();
+
+  // 先列出要顯示的列
+  const rows = [];
+  for (let day = 1; day <= last; day++) {
+    const dt = new Date(y, m, day), w = dt.getDay(), key = (m + 1) + '/' + day;
+    const inWeek = dt >= wkMon && dt <= wkSun;
+    if (w >= 1 && w <= 5) rows.push({type:'day', dt, w, key, inWeek});
+    else if (w === 0 && kind === 'kitchen') {
+      const who = Object.entries(byDate[key] || {}).filter(([, v]) => String(v).trim() === '備料').map(([pp]) => pp);
+      if (who.length) rows.push({type:'sun', dt, w, key, inWeek, who});
+    }
+  }
+  const curIdx = rows.map((r, i) => r.inWeek ? i : -1).filter(i => i >= 0);
+  let body = '';
+  rows.forEach((r, i) => {
+    const cls = [];
+    if (r.inWeek) cls.push('cur');
+    if (curIdx.length && i === curIdx[0]) cls.push('cur-first');
+    if (curIdx.length && i === curIdx[curIdx.length - 1]) cls.push('cur-last');
+    if (r.type === 'sun') {
+      cls.push('sun');
+      body += '<tr class="' + cls.join(' ') + '"><td colspan="' + (people.length + 1) + '">週日 ' + r.key + '　備料　<b>' + r.who.map(esc).join('、') + '</b></td></tr>';
+      return;
+    }
+    if (r.key === todayKey) cls.push('tod');
+    if (r.w === 1 && i > 0 && !cls.includes('cur-first')) cls.push('sep');
+    body += '<tr class="' + cls.join(' ') + '"><td class="d">' + r.key + ' ' + W[r.w] + (r.key === todayKey ? '<span class="mo-tlabel"> · 今天</span>' : '') + '</td>';
+    const asg = byDate[r.key] || {};
+    people.forEach(pp => {
+      const v = String(asg[pp] || '').trim();
+      let cell = '';
+      if (pp === TEMP_COL) {
+        if (v === '缺') cell = moChip(SHORT_COLOR[0], SHORT_COLOR[1], '缺人');
+        else cell = parseTemp(v).map(t => {
+          const c = t.place ? moColorFor(kind, t.place, cats) : ['#eef1fb', '#5a6390'];
+          return '<span class="mo-chip mo-temp" style="background:' + c[0] + ';color:' + c[1] + '" title="' + esc(t.name + (t.place ? ' → ' + t.place : '')) + '">' + esc(t.name) + '</span>';
+        }).join('');
+      } else if (v === '休') {
+        cell = moChip(OFF_COLOR[0], OFF_COLOR[1], '休');
+      } else if (v && v !== '缺' && v !== '—') {
+        const c = moColorFor(kind, v, cats);
+        cell = moChip(c[0], c[1], c[2]);
+      }
+      if (editable) {
+        body += '<td class="mo-ed" onclick="moEdit(\'' + kind + '\',\'' + r.key + '\',' + raw.people.indexOf(pp) + ')">' + (cell || '<span class="mo-plus">＋</span>') + '</td>';
+      } else body += '<td>' + cell + '</td>';
+    });
+    body += '</tr>';
+  });
+
+  const head = '<tr><th class="dh">日期</th>' + people.map(pp => pp === TEMP_COL ? '<th class="mo-tmph">臨時支援</th>' : '<th>' + esc(pp) + '</th>').join('') + '</tr>';
+  const legend = cats.map(c => '<span><i style="background:' + c.c[0] + '"></i>' + esc(kind === 'stall' ? c.label : c.key) + '</span>').join('') +
+    (kind === 'kitchen' ? '<span><i style="background:#eeedfe;border:1px solid #afa9ec"></i>週日備料</span>' : '') +
+    '<span><i style="background:' + OFF_COLOR[0] + '"></i>已排休（不可支援）</span>';
+  const t = window._syncedAt || new Date();
+  const hhmm = String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0');
+  return '<div class="mo-hd"><div><span class="mo-title">' + (kind === 'stall' ? '🚇 擺攤組' : '🍳 製餐組') + '</span>' +
+    '<span class="mo-sub">' + y + ' 年 ' + (m + 1) + ' 月 · ' + (kind === 'stall' ? '平日' : '平日＋週日備料') + '</span></div>' +
+    '<span class="mo-meta">依 Google Sheet 更新 ' + hhmm + '</span></div>' +
+    '<table class="mo-t"><thead>' + head + '</thead><tbody>' + body + '</tbody></table>' +
+    '<div class="mo-lg">' + legend + '<span style="margin-left:auto"><i style="background:#fff6cc;border:1.5px solid #e0b800"></i>本週</span></div>';
+}
+function renderMonthBlock() {
+  const parts = ['stall', 'kitchen'].map(kind => {
+    const inner = buildMonthTable(kind, true);
+    const label = kind === 'stall' ? '擺攤組' : '製餐組';
+    if (!inner) return '<div class="mo-card" style="cursor:default"><div class="mo-empty">' + label + '整月班表讀取中，或找不到本月分頁</div></div>';
+    return '<div class="mo-card" style="cursor:default">' +
+      '<button class="mo-zoomhint" style="position:absolute;top:-13px;right:14px;border:2px solid var(--text);cursor:pointer;font-family:inherit" onclick="openMonthZoom(\'' + kind + '\')">🔍 放大看</button>' + inner +
+      '<div class="mo-edhint">點格子可直接改班，會寫回 Google Sheet</div></div>';
+  });
+  return '<div class="mo-wrap">' + parts.join('') + '</div>';
+}
+
+// ── 全螢幕縮放檢視 ──
+const mz = { s:1, x:0, y:0, pts:new Map(), last:null, pinch:null, tapT:0 };
+function mzApply() { const st = document.getElementById('mz-stage'); if (st) st.style.transform = 'translate(' + mz.x + 'px,' + mz.y + 'px) scale(' + mz.s + ')'; }
+function mzFit() {
+  const st = document.getElementById('mz-stage'); if (!st) return;
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const w = st.offsetWidth, h = st.offsetHeight;
+  mz.s = Math.min(vw / (w + 24), 1.2);
+  mz.x = (vw - w * mz.s) / 2;
+  mz.y = Math.max(64, (vh - h * mz.s) / 2);
+  if (h * mz.s > vh - 80) mz.y = 64;
+  mzApply();
+}
+function mzZoomAt(factor, cx, cy) {
+  const ns = Math.min(5, Math.max(0.3, mz.s * factor));
+  mz.x = cx - (cx - mz.x) * (ns / mz.s);
+  mz.y = cy - (cy - mz.y) * (ns / mz.s);
+  mz.s = ns; mzApply();
+}
+function openMonthZoom(kind) {
+  let box = document.getElementById('mz');
+  if (!box) {
+    box = document.createElement('div'); box.id = 'mz';
+    box.innerHTML = '<div id="mz-bar"><button aria-label="縮小" onclick="event.stopPropagation();mzZoomAt(1/1.3,innerWidth/2,innerHeight/2)">－</button>' +
+      '<button aria-label="放大" onclick="event.stopPropagation();mzZoomAt(1.3,innerWidth/2,innerHeight/2)">＋</button>' +
+      '<button aria-label="符合畫面" onclick="event.stopPropagation();mzFit()">⤢</button>' +
+      '<button aria-label="關閉" onclick="event.stopPropagation();closeMonthZoom()">✕</button></div>' +
+      '<div id="mz-stage"></div><div id="mz-tip">兩指縮放 · 拖曳移動 · 點兩下放大</div>';
+    document.body.appendChild(box);
+    box.addEventListener('pointerdown', e => {
+      if (e.target.closest('#mz-bar')) return;
+      box.setPointerCapture && box.setPointerCapture(e.pointerId);
+      mz.pts.set(e.pointerId, {x:e.clientX, y:e.clientY});
+      if (mz.pts.size === 1) {
+        const now = Date.now();
+        if (now - mz.tapT < 300) mzZoomAt(mz.s < 1.6 ? 2 : 0.5, e.clientX, e.clientY);
+        mz.tapT = now;
+        mz.last = {x:e.clientX, y:e.clientY};
+      } else if (mz.pts.size === 2) {
+        const [a, b] = [...mz.pts.values()];
+        mz.pinch = {d:Math.hypot(a.x - b.x, a.y - b.y), cx:(a.x + b.x) / 2, cy:(a.y + b.y) / 2};
+      }
+    });
+    box.addEventListener('pointermove', e => {
+      if (!mz.pts.has(e.pointerId)) return;
+      mz.pts.set(e.pointerId, {x:e.clientX, y:e.clientY});
+      if (mz.pts.size === 2 && mz.pinch) {
+        const [a, b] = [...mz.pts.values()];
+        const d = Math.hypot(a.x - b.x, a.y - b.y), cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;
+        mz.x += cx - mz.pinch.cx; mz.y += cy - mz.pinch.cy;
+        mzZoomAt(d / mz.pinch.d, cx, cy);
+        mz.pinch = {d, cx, cy};
+      } else if (mz.pts.size === 1 && mz.last) {
+        mz.x += e.clientX - mz.last.x; mz.y += e.clientY - mz.last.y;
+        mz.last = {x:e.clientX, y:e.clientY}; mzApply();
+      }
+    });
+    const up = e => { mz.pts.delete(e.pointerId); if (mz.pts.size < 2) mz.pinch = null; if (!mz.pts.size) mz.last = null; else { const p = [...mz.pts.values()][0]; mz.last = {x:p.x, y:p.y}; } };
+    box.addEventListener('pointerup', up); box.addEventListener('pointercancel', up);
+    box.addEventListener('wheel', e => { e.preventDefault(); mzZoomAt(e.deltaY < 0 ? 1.12 : 1 / 1.12, e.clientX, e.clientY); }, {passive:false});
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMonthZoom(); });
+    window.addEventListener('resize', () => { if (box.classList.contains('open')) mzFit(); });
+  }
+  const inner = buildMonthTable(kind);
+  if (!inner) return;
+  document.getElementById('mz-stage').innerHTML = '<div class="mo-card">' + inner + '</div>';
+  box.classList.add('open');
+  document.body.style.overflow = 'hidden';
+  requestAnimationFrame(mzFit);
+}
+function closeMonthZoom() {
+  const box = document.getElementById('mz');
+  if (box) box.classList.remove('open');
+  document.body.style.overflow = '';
+}
+
+// ── 自動更新：切回頁面時，換日就整頁重載；超過 10 分鐘就重新讀 Sheet ──
+(function () {
+  const loadedDay = new Date().toDateString();
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    if (new Date().toDateString() !== loadedDay) { location.reload(); return; }
+    const t = window._syncedAt;
+    if (!t || Date.now() - t.getTime() > 10 * 60 * 1000) loadFromAPI();
+  });
+  setInterval(() => { if (document.visibilityState === 'visible' && new Date().toDateString() !== loadedDay) location.reload(); }, 60 * 1000);
+})();
+
+function esc(v){return String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+
+function renderSchedule() {
+  const el = document.getElementById('schedule-content');
+  const sheetLink = '<div style="margin-bottom:6px;text-align:right">' +
+    '<a href="https://docs.google.com/spreadsheets/d/' + SHEET_ID + '/edit" target="_blank" ' +
+    'style="display:inline-flex;align-items:center;gap:6px;background:#1a1f3a;color:#ffd93d;text-decoration:none;' +
+    'border-radius:10px;padding:8px 16px;font-size:12px;font-weight:900;box-shadow:0 3px 0 #0a0e1a">📋 編輯班表 Google Sheet</a></div>';
+  el.innerHTML = sheetLink + renderMonthBlock();
+}
+
+function closeEditModal(keepEditing) {
+  document.getElementById('edit-modal').style.display = 'none';
+  const picks = document.getElementById('edit-picks'); if (picks) { picks.innerHTML = ''; picks.style.display = 'none'; }
+  const tl = document.getElementById('edit-temp-list'); if (tl) { tl.innerHTML = ''; tl.style.display = 'none'; }
+  const er = document.getElementById('edit-err'); if (er) er.textContent = '';
+  const inp = document.getElementById('edit-input'); if (inp && inp.dataset.mode === 'month') { inp.dataset.mode = ''; if (!keepEditing) moEditing = null; }
+}
+
+// ── 整月班表：點格子改班 ──
+let moEditing = null;
+function moEdit(kind, dateKey, pIdx) {
+  const raw = kind === 'stall' ? window._stallRaw : window._kitchenRaw;
+  if (!raw) return;
+  const person = raw.people[pIdx];
+  const day = (raw.days || []).find(d => d.date === dateKey);
+  const cur = day ? String(day.assignments[person] || '').trim() : '';
+  const isTemp = person === TEMP_COL;
+  moEditing = {kind, dateKey, person, isTemp, cur};
+  const input = document.getElementById('edit-input');
+  const err = document.getElementById('edit-err'); err.textContent = '';
+  input.oninput = () => { err.textContent = ''; };
+  input.dataset.mode = 'month';
+  input.dataset.isKitchen = '';
+  const cats = moCategories(kind);
+  const optBtn = (v, bg, fg, label) => '<button type="button" style="background:' + bg + ';color:' + fg + '" data-v="' + esc(v) + '">' + esc(label || v) + '</button>';
+  const picks = document.getElementById('edit-picks');
+  const tl = document.getElementById('edit-temp-list');
+  const placeOpts = cats.map(c => optBtn(kind === 'stall' ? c.label : c.key, c.c[0], c.c[1])).join('') +
+    (kind === 'kitchen' ? optBtn('備料', PREP_COLOR[0], PREP_COLOR[1]) : '');
+
+  if (isTemp) {
+    document.getElementById('edit-modal-title').textContent = (kind === 'stall' ? '🚇 擺攤組' : '🍳 製餐組') + ' · 臨時支援 · ' + dateKey;
+    const list = cur === '缺' ? [] : parseTemp(cur);
+    tl.innerHTML = list.map((t, i) => {
+      const c = t.place ? moColorFor(kind, t.place, cats) : ['#eef1fb', '#5a6390'];
+      return '<span style="background:' + c[0] + ';color:' + c[1] + '">' + esc(t.name) + (t.place ? '｜' + esc(t.place) : '') + '<button type="button" aria-label="移除 ' + esc(t.name) + '" data-i="' + i + '">✕</button></span>';
+    }).join('');
+    tl.querySelectorAll('button').forEach(btn => btn.onclick = () => {
+      const rest = list.filter((_, i) => i !== Number(btn.dataset.i));
+      closeEditModal(true); moSave(joinTemp(rest));
+    });
+    tl.style.display = list.length ? 'flex' : 'none';
+    input.value = '';
+    input.placeholder = '輸入臨時人員名字，再選' + (kind === 'stall' ? '站別' : '工作內容');
+    picks.innerHTML = placeOpts + optBtn('缺', SHORT_COLOR[0], SHORT_COLOR[1], '標記缺人') + '<button type="button" style="background:#fff;color:#8892c8" data-v="__clear">全部清空</button>';
+    picks.querySelectorAll('button').forEach(btn => btn.onclick = () => {
+      const v = btn.dataset.v;
+      if (v === '__clear') { closeEditModal(true); moSave(''); return; }
+      if (v === '缺') { closeEditModal(true); moSave('缺'); return; }
+      const name = input.value.trim();
+      if (!name) { err.textContent = '請先輸入臨時人員的名字'; input.focus(); return; }
+      const next = list.filter(t => t.name !== name).concat([{name, place: v}]);
+      closeEditModal(true); moSave(joinTemp(next));
+    });
+  } else {
+    document.getElementById('edit-modal-title').textContent = (kind === 'stall' ? '🚇 擺攤組' : '🍳 製餐組') + ' · ' + person + ' · ' + dateKey;
+    tl.innerHTML = ''; tl.style.display = 'none';
+    input.value = cur;
+    input.placeholder = kind === 'stall' ? '站名（空白 = 不排）' : '工作內容（空白 = 不排）';
+    picks.innerHTML = placeOpts + optBtn('休', OFF_COLOR[0], OFF_COLOR[1], '休（已排休）') + '<button type="button" style="background:#fff;color:#8892c8" data-v="">清空</button>';
+    picks.querySelectorAll('button').forEach(btn => btn.onclick = () => { closeEditModal(true); moSave(btn.dataset.v); });
+  }
+  picks.style.display = 'flex';
+  document.getElementById('edit-modal').style.display = 'flex';
+  setTimeout(() => input.focus(), 80);
+}
+async function moSave(newVal) {
+  const e = moEditing; moEditing = null;
+  if (!e) return;
+  const raw = e.kind === 'stall' ? window._stallRaw : window._kitchenRaw;
+  const day = (raw.days || []).find(d => d.date === e.dateKey);
+  const prev = day ? day.assignments[e.person] : '';
+  if (String(prev || '').trim() === newVal) return;
+  if (day) day.assignments[e.person] = newVal;           // 先在畫面上更新
+  renderSchedule();
+  const st = document.getElementById('api-status');
+  if (st) st.textContent = '⏳ 寫入 Google Sheet…';
+  const ok = await postToAPI({type: e.kind, date: e.dateKey, person: e.person, value: newVal});
+  if (ok) {
+    if (st) st.textContent = '✅ 已寫入：' + e.person + ' ' + e.dateKey + ' → ' + (newVal || '（清空）');
+    loadFromAPI();
+  } else {
+    if (day) day.assignments[e.person] = prev;            // 失敗就還原
+    renderSchedule();
+  }
+}
+
+async function confirmEdit() {
+  const input = document.getElementById('edit-input');
+  if (input.dataset.mode !== 'month') return;
+  if (moEditing && moEditing.isTemp) {
+    const err = document.getElementById('edit-err');
+    if (err) err.textContent = input.value.trim() ? '請點選下面的' + (moEditing.kind === 'stall' ? '站別' : '工作內容') : '請先輸入臨時人員的名字';
+    return;
+  }
+  closeEditModal(true);
+  await moSave(input.value.trim());
+}
+
+// ESC 關閉 modal
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') closeEditModal();
+  if (e.key === 'Enter' && document.getElementById('edit-modal').style.display === 'flex') confirmEdit();
+});
+
+// ═══════════════════════════════
+// TAB / UTILS
+// ═══════════════════════════════
+function switchTab(tab, el) {
+  document.querySelectorAll('.tab-content').forEach(e => e.classList.remove('active'));
+  document.querySelectorAll('.nav-tab').forEach(e => e.classList.remove('active'));
+  document.getElementById('tab-'+tab).classList.add('active');
+  el.classList.add('active');
+  if (tab === 'accounting') acInit();
+  if (tab === 'links') lkInit();
+}
+async function refreshData() {
+  const btn = document.querySelector('.refresh-btn');
+  btn.textContent = '↻ 更新中…';
+  await loadFromAPI();
+  btn.textContent = '↻ 刷新';
+}
+
+// ═══════════════════════════════
+// INIT
+// ═══════════════════════════════
+renderSchedule();
+prepInit();
+loadFromAPI();
+</script>
+<!-- 編輯 Modal -->
+<div id="edit-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.55);z-index:9999;align-items:center;justify-content:center">
+  <div style="background:#fff;border-radius:16px;padding:28px 24px;width:320px;box-shadow:6px 6px 0 #2d3561;border:3px solid #2d3561">
+    <div id="edit-modal-title" style="font-size:15px;font-weight:900;color:#2d3561;margin-bottom:16px">編輯排班</div>
+    <div id="edit-temp-list"></div>
+    <div id="edit-picks"></div>
+    <input id="edit-input" type="text" placeholder="輸入姓名（空白 = 休）"
+      style="width:100%;border:3px solid #2d3561;border-radius:10px;padding:10px 14px;font-size:16px;font-family:inherit;font-weight:800;outline:none"
+    >
+    <div id="edit-err"></div>
+    <div style="display:flex;gap:10px;margin-top:16px">
+      <button onclick="confirmEdit()" style="flex:1;background:#2d3561;color:#ffd93d;border:none;border-radius:10px;padding:11px;font-size:14px;font-weight:900;cursor:pointer;box-shadow:0 4px 0 #1a1f3a">✅ 確定</button>
+      <button onclick="closeEditModal()" style="flex:1;background:#f0f4ff;color:#2d3561;border:3px solid #d4deff;border-radius:10px;padding:11px;font-size:14px;font-weight:800;cursor:pointer">❌ 取消</button>
+    </div>
+  </div>
+</div>
+</body>
+</html>
