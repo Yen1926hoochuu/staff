@@ -462,7 +462,7 @@ function reportHtml() {
       (s === R.guess ? '<small>班表上的站</small>' : '') + '</button>';
   }).join('') + '</div></div>';
   h += '<div class="card"><h3>🍱 品項剩幾個</h3>' + R.items.map(function (k) { return repRow('bal', k, k === '茶葉蛋' ? '🥚 茶葉蛋' : k); }).join('') + '</div>';
-  h += '<div class="card"><h3>💵 現金有幾張／幾個</h3>' + R.cash.map(function (c) { return repRow('cash', c, c + ' 元'); }).join('') + '</div>';
+  h += '<div class="card"><h3>💵 現金有幾張／幾個</h3>' + R.cash.slice().sort(function (x, y) { return y - x; }).map(function (c) { return repRow('cash', c, c + ' 元'); }).join('') + '</div>';
   h += '<div class="card"><h3>🧾 發票剩幾張</h3>' + R.vouch.map(function (c) { return repRow('vouch', c, c + ' 元'); }).join('') + '</div>';
   h += '<div class="card"><h3>📝 備註（贈送、特殊狀況）</h3><textarea id="rep-note" maxlength="300" placeholder="可以不填" oninput="REP.note=this.value">' + esc(REP.note) + '</textarea></div>';
   h += '<div class="totalbox">今天現金合計<div class="tv">$ <span id="rep-total">' + money(repTotal()) + '</span></div></div>';
