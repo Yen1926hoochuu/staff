@@ -73,6 +73,7 @@ var BOSS_URL = 'boss.html';   // 老闆、管理者登入後直接打開老闆�
   .btn2 { display:block; width:100%; text-align:center; padding:12px; margin-top:8px; border-radius:10px; border:1px solid var(--blue); color:var(--blue); background:#fff; font-size:16px; text-decoration:none; }
   @media print { body.printing > * { display:none !important; } body.printing > #payimg { display:block !important; position:static; background:none; padding:0; }
     body.printing .no-print { display:none !important; } body.printing #payimg .pi-box { padding:0; } body.printing #payimg img { border:none; } }
+  .warn { background:#FDECEC; color:#C62828; border-radius:10px; padding:10px 12px; margin:4px 0 8px; font-size:15px; line-height:1.5; }
   table.pd td, table.pd th { padding:6px 4px; text-align:right; white-space:nowrap; }
   table.pd td:first-child, table.pd th:first-child { text-align:left; }
   table.pd tfoot td { border-top:2px solid var(--line, #ddd); }
@@ -648,6 +649,7 @@ function payHtml() {
 }
 
 var PAY_D = [];
+var PAY_NOTE = '此數字僅為預估，管理部會再依實際狀況調整，以實際發放的薪資為準。';
 // 把一個月的明細畫成一張跟薪水表一樣的圖，可以存到相簿、下載，或列印成 PDF
 function paySave(i) {
   var x = PAY_D[i]; if (!x) return;
@@ -656,7 +658,7 @@ function paySave(i) {
   var cols = [['日期', 96], ['星期', 60], ['站別', 92], ['上班', 70], ['下班', 70], ['小時', 70], ['時薪', 70], ['小計', 90], ['津貼', 72]];
   var W = cols.reduce(function (a, c) { return a + c[1]; }, 0) + 40, RH = 34;
   var extra = x.extra || [];
-  var H = 40 + 46 + 40 + RH * (x.rows.length + 1) + RH * extra.length + RH + 60;
+  var H = 40 + 46 + 40 + 30 + RH * (x.rows.length + 1) + RH * extra.length + RH + 60;
   var k = 2, cv = document.createElement('canvas'); cv.width = W * k; cv.height = H * k;
   var g = cv.getContext('2d'); g.scale(k, k);
   g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
@@ -667,6 +669,9 @@ function paySave(i) {
   g.fillStyle = '#3B78C4'; g.fillRect(x0, y, W - 40, 36);
   g.fillStyle = '#fff'; g.font = 'bold 17px ' + font; g.fillText(DATA.name || '', W / 2, y + 18);
   y += 36;
+  g.fillStyle = '#FDECEC'; g.fillRect(x0, y, W - 40, 30);
+  g.fillStyle = '#C62828'; g.font = 'bold 15px ' + font; g.fillText('⚠️ 重要提示：' + PAY_NOTE, W / 2, y + 15);
+  y += 30;
   g.fillStyle = '#FFF2CC'; g.fillRect(x0, y, W - 40, RH);
   function row(vals, yy, bold) {
     var xx = x0;
@@ -703,7 +708,7 @@ function payDetailHtml(D) {
   D = D.filter(function (x) { return x && (x.rows.length || x.err); });
   PAY_D = D;
   if (!D.length) return '';
-  var h = '<div class="card"><h3>🧾 每天的薪資明細</h3>';
+  var h = '<div class="card"><h3>🧾 每天的薪資明細</h3><div class="warn">⚠️ <b>重要提示：</b>' + PAY_NOTE + '</div>';
   D.forEach(function (x, i) {
     var mm = Number(x.ym.slice(5));
     var wage = x.rows.length ? x.rows[0].wage : '';
