@@ -461,7 +461,8 @@ async function readRange(range, sheetId) {
   return (p && Array.isArray(p.values)) ? p.values : [];
 }
 
-function monthTab(prefix) { return prefix + '-' + (new Date().getMonth() + 1) + '月'; }
+// 班表分頁：「擺攤組-11601月」（民國年 + 兩位數月份）；還沒開有年份的分頁時，伺服器會改讀舊的「擺攤組-1月」
+function monthTab(prefix) { const d = new Date(); return prefix + '-' + (d.getFullYear() - 1911) + String(d.getMonth() + 1).padStart(2, '0') + '月'; }
 
 // 與 Apps Script 相同的解析規則
 function parseGrid(values, peopleRowIdx, groupName) {
