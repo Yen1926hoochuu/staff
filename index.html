@@ -20,7 +20,7 @@ var BOSS_URL = 'boss.html';   // 老闆、管理者登入後直接打開老闆�
       withSuccessHandler: function (f) { ok = f; return o; },
       withFailureHandler: function (f) { fail = f; return o; }
     };
-    ['getMyPage', 'clockIn', 'submitReport', 'submitVoice', 'voiceList', 'voiceSet'].forEach(function (fn) {
+    ['getMyPage', 'clockIn', 'submitReport', 'submitVoice', 'voiceList', 'voiceSet', 'payroll'].forEach(function (fn) {
       o[fn] = function () { call(fn, Array.prototype.slice.call(arguments), ok, fail); };
     });
     return o;
@@ -120,6 +120,11 @@ var BOSS_URL = 'boss.html';   // 老闆、管理者登入後直接打開老闆�
   .tile.t-report { background:linear-gradient(135deg,#FF9F0A,#FF7A00); }
   .tile.t-pay { background:linear-gradient(135deg,#BF5AF2,#8E44D9); }
   .tile.t-prep { background:linear-gradient(135deg,#0A84FF,#0060DF); }
+  .tile.t-payroll { background:linear-gradient(135deg,#5E5CE6,#3634A3); grid-column:1 / -1; min-height:80px; }
+  table.pr td, table.pr th { padding:6px 5px; text-align:right; white-space:nowrap; font-size:14px; }
+  table.pr td:first-child, table.pr th:first-child { text-align:left; }
+  table.pr td.nt { text-align:left; white-space:normal; min-width:140px; color:#C62828; font-size:13px; }
+  table.pr tfoot td { border-top:2px solid var(--line); font-weight:700; }
   .tile.t-voice { background:linear-gradient(135deg,#FF375F,#D70015); grid-column:1 / -1; min-height:90px; }
   .chips { display:flex; flex-wrap:wrap; gap:8px; margin-top:6px; }
   .chip { border:1px solid #C7C7CC; background:#fff; border-radius:16px; padding:6px 12px; font-size:15px; font-family:inherit; color:#1C1C1E; }
@@ -206,6 +211,7 @@ function load(code, fromLogin) {
       var ds = (res.prep && res.prep.dates) || [];
       PREP_I = res.hour >= 12 && ds.length > 1 ? 1 : 0;
       if (/[?&]v=voice/.test(location.search)) { VIEW = 'voice'; if (res.boss) { vbLoad(); return; } }
+      if (/[?&]v=payroll/.test(location.search) && res.boss) { VIEW = 'payroll'; prLoad(''); return; }
       render();
     })
     .withFailureHandler(function () {
@@ -215,7 +221,7 @@ function load(code, fromLogin) {
     .getMyPage(code);
 }
 
-function logout() { payClose(); VIEW = ''; REP = null; VO = null; VB = null; setCode(''); DATA = null; PUNCH_MSG = ''; PICK = ''; CAL_M = 0; SEL_D = ''; showLogin(''); }
+function logout() { payClose(); PR = null; VIEW = ''; REP = null; VO = null; VB = null; setCode(''); DATA = null; PUNCH_MSG = ''; PICK = ''; CAL_M = 0; SEL_D = ''; showLogin(''); }
 
 function render() {
   var D = DATA, h;
@@ -226,6 +232,7 @@ function render() {
     else if (VIEW === 'report') h += reportHtml();
     else if (VIEW === 'pay') h += payHtml();
     else if (VIEW === 'voice') h += voiceHtml();
+    else if (VIEW === 'payroll') h += payrollHtml();
     else if (VIEW === 'prep') h += prepHtml() || '<div class="card"><h3>🍱 備餐數量</h3><div class="muted">最近沒有備餐資料。</div></div>';
     document.getElementById('app').innerHTML = h + foot;
     return;
@@ -238,7 +245,8 @@ function render() {
     tile('report', '📝', '每日報表', D.reportSent ? '已送出 ' + D.reportSent : '填今天的報表') +
     tile('pay', '💰', '我的薪水', paySub()) +
     tile('prep', '🍱', '備餐數量', '看要準備幾份') +
-    tile('voice', '📮', '建議與問題', voiceSub()) + '</div>';
+    tile('voice', '📮', '建議與問題', voiceSub()) +
+    (D.boss ? tile('payroll', '📊', '全員薪資總表', '每個月給會計的總表') : '') + '</div>';
   document.getElementById('app').innerHTML = h + foot;
 }
 
@@ -703,6 +711,53 @@ function paySave(i) {
 }
 function payClose() { var d = document.getElementById('payimg'); if (d) d.remove(); document.body.classList.remove('printing'); }
 function payPrint() { document.body.classList.add('printing'); setTimeout(function () { window.print(); setTimeout(function () { document.body.classList.remove('printing'); }, 500); }, 50); }
+
+// ── 全員薪資總表（老闆、管理者）──
+var PR = null;
+function prLoad(ym) {
+  PR = { ym: ym, data: PR && PR.data && PR.data.ym === ym ? PR.data : null, msg: '' }; render();
+  google.script.run
+    .withSuccessHandler(function (r) {
+      if (!r || !r.ok) { if (r && r.auth) { setCode(''); showLogin(r.msg); return; } PR.msg = '<div class="err">' + esc(r ? r.msg : '讀取失敗') + '</div>'; PR.data = null; render(); return; }
+      PR.ym = r.ym; PR.data = r; render();
+    })
+    .withFailureHandler(function () { PR.msg = '<div class="err">連線失敗，請重新整理。</div>'; render(); })
+    .payroll(getCode(), ym);
+}
+function payrollHtml() {
+  if (!PR) { prLoad(''); return '<div class="card muted">讀取中…</div>'; }
+  var R = PR.data, h = '<div class="card"><h3>📊 全員薪資總表</h3>';
+  if (R) h += '<div class="seg">' + R.months.slice().reverse().map(function (m) {
+    return '<button class="' + (m === R.ym ? 'on' : '') + '" onclick="prLoad(\'' + m + '\')">' + Number(m.slice(5)) + ' 月</button>';
+  }).join('') + '</div>';
+  h += '<div class="warn">⚠️ <b>重要提示：</b>這是用打卡算出來的預估，管理部要再依實際狀況調整（獎金、補卡、代班等）後再交給會計。</div>' + PR.msg;
+  if (!R) return h + '<div class="muted">讀取中…</div></div>';
+  h += '<div class="muted" style="margin:6px 0">' + esc(R.roc) + '・' + R.rows.length + ' 人・時數 ' + R.sum.h + '・應領合計 $' + money(R.sum.total) + '</div>';
+  if (!R.rows.length) return h + '<div class="muted">這個月還沒有打卡資料。</div></div>';
+  h += '<div class="scroll"><table class="pr"><thead><tr><th>姓名</th><th>時薪</th><th>時數</th><th>薪資</th><th>交通津貼</th><th>應領</th><th>備註</th></tr></thead><tbody>' +
+    R.rows.map(function (r) {
+      return '<tr><td>' + esc(r.name) + (r.name !== r.short ? '<br><span class="muted">' + esc(r.short) + '</span>' : '') + '</td><td>' + r.wage + '</td><td>' + r.h + '</td><td>' + money(r.pay) + '</td><td>' + money(r.allow) + '</td><td><b>' + money(r.total) + '</b></td><td class="nt">' + esc(r.note) + '</td></tr>';
+    }).join('') +
+    '</tbody><tfoot><tr><td>合計</td><td></td><td>' + R.sum.h + '</td><td>' + money(R.sum.pay) + '</td><td>' + money(R.sum.allow) + '</td><td>' + money(R.sum.total) + '</td><td></td></tr></tfoot></table></div>';
+  h += '<button class="btn2" onclick="prCsv()">⬇️ 下載 Excel 檔（給會計，格式同薪資申請總表）</button>' +
+    '<button class="btn2" onclick="payPrint2()">🖨️ 存成 PDF（列印）</button>' +
+    '<p class="muted">紅字備註是要再確認的地方：沒填時薪的人先用預設時薪；只有上班卡或下班卡的日子沒有算進時數。</p>';
+  return h + '</div>';
+}
+function csvCell(v) { v = String(v == null ? '' : v); return /[",\n]/.test(v) ? '"' + v.split('"').join('""') + '"' : v; }
+function prCsv() {
+  var R = PR && PR.data; if (!R) return;
+  var lines = [['捷運小蜜蜂 ' + R.roc + ' 薪資申請總表（預估）'], [], ['姓名', '計薪類型', '時薪', '工作時數', '薪資總計', '交通津貼', '其他獎金', '營業額抽成', '其他款項', '應領款項合計', '備註']];
+  R.rows.forEach(function (r) { lines.push([r.name, r.type, r.wage, r.h, r.pay, r.allow, r.bonus, r.share, r.other, r.total, r.note]); });
+  lines.push(['合計', '', '', R.sum.h, R.sum.pay, R.sum.allow, '', '', '', R.sum.total, '']);
+  var text = '\ufeff' + lines.map(function (l) { return l.map(csvCell).join(','); }).join('\r\n');
+  var blob = new Blob([text], { type: 'text/csv;charset=utf-8' });
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = R.roc + '薪資申請總表_預估.csv';
+  document.body.appendChild(a); a.click();
+  setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+function payPrint2() { window.print(); }
 
 function payDetailHtml(D) {
   D = D.filter(function (x) { return x && (x.rows.length || x.err); });
