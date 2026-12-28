@@ -64,6 +64,18 @@ var BOSS_URL = 'boss.html';   // 老闆、管理者登入後直接打開老闆�
   tr.tot td { font-weight:700; border-top:2px solid #c7c7cc; }
   .big { font-size:26px; font-weight:700; }
   details summary { color:var(--blue); font-size:15px; padding:8px 0 2px; cursor:pointer; }
+  #payimg { position:fixed; inset:0; background:rgba(0,0,0,.55); z-index:50; overflow:auto; padding:16px; }
+  #payimg .pi-box { background:#fff; border-radius:12px; padding:12px; max-width:760px; margin:0 auto; }
+  #payimg .pi-bar { display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; }
+  #payimg .pi-bar button { background:none; border:none; color:var(--blue); font-size:16px; }
+  #payimg img { width:100%; height:auto; display:block; border:1px solid var(--line); }
+  #payimg .pi-act { margin-top:10px; display:grid; gap:8px; }
+  .btn2 { display:block; width:100%; text-align:center; padding:12px; margin-top:8px; border-radius:10px; border:1px solid var(--blue); color:var(--blue); background:#fff; font-size:16px; text-decoration:none; }
+  @media print { body.printing > * { display:none !important; } body.printing > #payimg { display:block !important; position:static; background:none; padding:0; }
+    body.printing .no-print { display:none !important; } body.printing #payimg .pi-box { padding:0; } body.printing #payimg img { border:none; } }
+  table.pd td, table.pd th { padding:6px 4px; text-align:right; white-space:nowrap; }
+  table.pd td:first-child, table.pd th:first-child { text-align:left; }
+  table.pd tfoot td { border-top:2px solid var(--line, #ddd); }
   .scroll { overflow-x:auto; }
   .calhead { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; }
   .calhead b { font-size:17px; }
@@ -202,7 +214,7 @@ function load(code, fromLogin) {
     .getMyPage(code);
 }
 
-function logout() { VIEW = ''; REP = null; VO = null; VB = null; setCode(''); DATA = null; PUNCH_MSG = ''; PICK = ''; CAL_M = 0; SEL_D = ''; showLogin(''); }
+function logout() { payClose(); VIEW = ''; REP = null; VO = null; VB = null; setCode(''); DATA = null; PUNCH_MSG = ''; PICK = ''; CAL_M = 0; SEL_D = ''; showLogin(''); }
 
 function render() {
   var D = DATA, h;
@@ -251,7 +263,7 @@ function paySub() {
   if (!P.plan.wage) return '這個月 ' + P.plan.doneH + ' 小時';
   return '這個月已賺 $' + money(P.plan.earned);
 }
-function money(n) { return String(Math.round(n || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+function money(n) { if (typeof n === 'string') n = Number(n.replace(/[,$\s]/g, '')); return String(Math.round(n || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
 function go(v) {
   var was = VIEW; VIEW = v; PICK = ''; PUNCH_MSG = '';
   try { if (was) history.replaceState({ v: v }, ''); else history.pushState({ v: v }, ''); } catch (e) {}
@@ -620,7 +632,7 @@ function payHtml() {
     } else h += '<div class="muted" style="margin-top:8px">還沒設定時薪，所以先只顯示時數。</div>';
     h += '<p class="muted">用打卡時數 × 時薪' + (L.allow ? '，加上交通津貼' : '') + '先估的，實際以薪資單為準；換算的價格都是大概的。</p>';
   }
-  h += '</div><div class="card"><h3>📄 時數和薪資單</h3>';
+  h += '</div>' + payDetailHtml(P.detail || []) + '<div class="card"><h3>📄 時數和薪資單</h3>';
   h += P.hours.map(function (x) {
     var mm = Number(x.ym.slice(5));
     return '<div class="row"><span>' + mm + ' 月工作時數<br><span class="muted">' + x.n + ' 天</span></span><span class="big">' + x.h + ' <span class="muted">小時</span></span></div>';
@@ -631,6 +643,86 @@ function payHtml() {
     var body = s.fields.map(function (f) { return '<div class="row"><span>' + esc(f.k) + '</span><span>' + (f.k === '應領款項合計' ? '<b>$' + esc(f.v) + '</b>' : esc(f.v)) + '</span></div>'; }).join('');
     h += i === 0 ? '<div style="margin-top:8px"><b>' + mm + ' 月薪資</b></div>' + body
                  : '<details><summary>' + mm + ' 月薪資</summary>' + body + '</details>';
+  });
+  return h + '</div>';
+}
+
+var PAY_D = [];
+// 把一個月的明細畫成一張跟薪水表一樣的圖，可以存到相簿、下載，或列印成 PDF
+function paySave(i) {
+  var x = PAY_D[i]; if (!x) return;
+  var roc = Number(x.ym.slice(0, 4)) - 1911, mm = Number(x.ym.slice(5));
+  var title = roc + '年' + mm + '月薪水　' + (DATA.name || '');
+  var cols = [['日期', 96], ['星期', 60], ['站別', 92], ['上班', 70], ['下班', 70], ['小時', 70], ['時薪', 70], ['小計', 90], ['津貼', 72]];
+  var W = cols.reduce(function (a, c) { return a + c[1]; }, 0) + 40, RH = 34;
+  var extra = x.extra || [];
+  var H = 40 + 46 + 40 + RH * (x.rows.length + 1) + RH * extra.length + RH + 60;
+  var k = 2, cv = document.createElement('canvas'); cv.width = W * k; cv.height = H * k;
+  var g = cv.getContext('2d'); g.scale(k, k);
+  g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+  var font = '-apple-system, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif';
+  g.fillStyle = '#000'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = 'bold 20px ' + font; g.fillText(title, W / 2, 28);
+  var y = 56, x0 = 20;
+  g.fillStyle = '#3B78C4'; g.fillRect(x0, y, W - 40, 36);
+  g.fillStyle = '#fff'; g.font = 'bold 17px ' + font; g.fillText(DATA.name || '', W / 2, y + 18);
+  y += 36;
+  g.fillStyle = '#FFF2CC'; g.fillRect(x0, y, W - 40, RH);
+  function row(vals, yy, bold) {
+    var xx = x0;
+    g.font = (bold ? 'bold ' : '') + '15px ' + font; g.fillStyle = '#000';
+    cols.forEach(function (c, j) { g.fillText(vals[j] == null ? '' : String(vals[j]), xx + c[1] / 2, yy + RH / 2); xx += c[1]; });
+    g.strokeStyle = '#D0D0D0'; g.strokeRect(x0, yy, W - 40, RH);
+  }
+  row(cols.map(function (c) { return c[0]; }), y, true); y += RH;
+  x.rows.forEach(function (r, j) {
+    if (j % 2) { g.fillStyle = '#F7F7F7'; g.fillRect(x0, y, W - 40, RH); }
+    row([r.d, r.wd, r.st, r.on, r.off, r.h, r.wage, money(r.amt), r.allow ? money(r.allow) : ''], y); y += RH;
+  });
+  g.fillStyle = '#DCE8F7'; g.fillRect(x0, y, W - 40, RH);
+  row(['合計', x.rows.length + ' 天', '', '', '', x.total.h, '', money(x.total.amt), ''], y, true); y += RH;
+  extra.forEach(function (e) { g.fillStyle = '#E2F0D9'; g.fillRect(x0, y, W - 40, RH); row([e.k, '', '', '', '', '', '', money(e.v), ''], y); y += RH; });
+  g.fillStyle = '#FBE4D5'; g.fillRect(x0, y, W - 40, RH);
+  row([x.src === 'sheet' ? '應領' : '估計應領', '', '', '', '', '', '', money(x.grand), ''], y, true); y += RH;
+  g.font = '13px ' + font; g.fillStyle = '#8E8E93'; g.textAlign = 'left';
+  g.fillText(x.src === 'sheet' ? '資料來源：會計結算好的薪水表' : '用打卡時數 × 時薪先估的，實際以薪資單為準', x0, y + 22);
+  var url = cv.toDataURL('image/png'), name = roc + '年' + (mm < 10 ? '0' : '') + mm + '月薪水明細.png';
+  var old = document.getElementById('payimg'); if (old) old.remove();
+  var d = document.createElement('div'); d.id = 'payimg';
+  d.innerHTML = '<div class="pi-box"><div class="pi-bar no-print"><b>' + esc(mm + ' 月薪水明細') + '</b><button onclick="payClose()">關閉</button></div>' +
+    '<img alt="薪水明細" src="' + url + '">' +
+    '<div class="no-print pi-act"><div class="muted">手機：長按圖片可以「加入照片」存到相簿。</div>' +
+    '<a class="btn2" download="' + name + '" href="' + url + '">⬇️ 下載圖片</a>' +
+    '<button class="btn2" onclick="payPrint()">🖨️ 存成 PDF（列印）</button></div></div>';
+  document.body.appendChild(d);
+}
+function payClose() { var d = document.getElementById('payimg'); if (d) d.remove(); document.body.classList.remove('printing'); }
+function payPrint() { document.body.classList.add('printing'); setTimeout(function () { window.print(); setTimeout(function () { document.body.classList.remove('printing'); }, 500); }, 50); }
+
+function payDetailHtml(D) {
+  D = D.filter(function (x) { return x && (x.rows.length || x.err); });
+  PAY_D = D;
+  if (!D.length) return '';
+  var h = '<div class="card"><h3>🧾 每天的薪資明細</h3>';
+  D.forEach(function (x, i) {
+    var mm = Number(x.ym.slice(5));
+    var wage = x.rows.length ? x.rows[0].wage : '';
+    var body = '';
+    if (x.err) body = '<div class="muted">' + esc(x.err) + '</div>';
+    else {
+      body += '<div class="muted" style="margin:4px 0">' + (x.src === 'sheet' ? '會計結算好的薪水表' : '用打卡先估的，實際以薪資單為準') +
+        (wage ? '　時薪 $' + esc(String(wage)) : '') + '</div>';
+      body += '<div class="scroll"><table class="pd"><thead><tr><th>日期</th><th>上班</th><th>下班</th><th>小時</th><th>小計</th></tr></thead><tbody>' +
+        x.rows.map(function (r) {
+          return '<tr><td>' + esc(r.d) + '<br><span class="muted">' + esc(r.wd) + (r.st ? '・' + esc(r.st) : '') + '</span></td><td>' + esc(r.on) + '</td><td>' + esc(r.off) + '</td><td>' + esc(String(r.h)) + '</td><td>$' + money(r.amt) +
+            (r.allow ? '<br><span class="muted">津貼 $' + money(r.allow) + '</span>' : '') + '</td></tr>';
+        }).join('') +
+        '</tbody><tfoot><tr><td><b>合計</b></td><td colspan="2" class="muted">' + x.rows.length + ' 天</td><td><b>' + esc(String(x.total.h)) + '</b></td><td><b>$' + money(x.total.amt) + '</b></td></tr></tfoot></table></div>';
+      body += (x.extra || []).map(function (e) { return '<div class="row"><span>' + esc(e.k) + '</span><span>$' + money(e.v) + '</span></div>'; }).join('');
+      if (x.grand != null && x.grand !== '') body += '<div class="row"><span><b>' + (x.src === 'sheet' ? '應領' : '估計應領') + '</b></span><span class="big">$' + money(x.grand) + '</span></div>';
+    }
+    if (x.rows.length) body += '<button class="btn2" onclick="paySave(' + i + ')">⬇️ 下載這個月的明細（圖片／PDF）</button>';
+    h += '<details' + (i === 0 ? ' open' : '') + '><summary>' + mm + ' 月（' + x.rows.length + ' 天）</summary>' + body + '</details>';
   });
   return h + '</div>';
 }
