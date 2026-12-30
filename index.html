@@ -181,6 +181,7 @@ function showLogin(msg) {
   document.getElementById('app').innerHTML =
     '<div class="top"><h1>初二早餐｜員工入口</h1></div>' +
     '<div class="card"><h3>輸入你的 6 位數員工代碼</h3>' +
+    (/[?&]v=clock(&|$)/.test(location.search) ? '<div class="muted" style="margin-bottom:8px">輸入後會直接開打卡畫面。</div>' : '') +
     '<input id="code" class="code" type="tel" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="••••••">' +
     '<button id="go" class="btn" onclick="login()">進入</button>' +
     '<div id="msg" class="msg">' + esc(msg || '') + '</div>' +
@@ -206,11 +207,21 @@ function load(code, fromLogin) {
         return;
       }
       setCode(code);
-      if (res.boss && window.BOSS_URL && !/[?&]me=1/.test(location.search)) { location.replace(BOSS_URL); return; }
+      var toClock = /[?&]v=clock(&|$)/.test(location.search);
+      if (res.boss && window.BOSS_URL && !toClock && !/[?&]me=1/.test(location.search)) { location.replace(BOSS_URL); return; }
       DATA = res;
       var ds = (res.prep && res.prep.dates) || [];
       PREP_I = res.hour >= 12 && ds.length > 1 ? 1 : 0;
       if (/[?&]v=voice/.test(location.search)) { VIEW = 'voice'; if (res.boss) { vbLoad(); return; } }
+      // 打卡 QR：?v=clock 直接開打卡畫面；&st=站名 只是預先標出那一站（之後 NFC 貼紙可以接在這裡），還是由員工自己按
+      if (toClock) {
+        VIEW = 'clock';
+        var st = (location.search.match(/[?&]st=([^&]*)/) || [])[1];
+        if (st && res.clock && res.clock.stations) {
+          try { st = decodeURIComponent(st); } catch (e) {}
+          if (res.clock.stations.some(function (x) { return x.name === st; })) { res.clock.guess = st; res.clock.hint = '這張 QR 的站'; }
+        }
+      }
       if (/[?&]v=payroll/.test(location.search) && res.boss) { VIEW = 'payroll'; prLoad(''); return; }
       render();
     })
@@ -363,7 +374,7 @@ function clockHtml() {
     h += '<div class="pick"><div style="margin-bottom:8px"><b>' + esc(PICK) + '：今天在哪一站？</b></div>' +
       (C.stations.length ? C.stations.map(function (s, i) {
         return '<button class="btn st' + (s.name === C.guess ? ' guess' : '') + '" onclick="pickSt(' + i + ')"' + (BUSY ? ' disabled' : '') + '>' +
-          esc(s.name) + (s.name === C.guess ? '<small>班表上的站</small>' : '') + '</button>';
+          esc(s.name) + (s.name === C.guess ? '<small>' + (C.hint || '班表上的站') + '</small>' : '') + '</button>';
       }).join('') : '<div class="err">找不到站別清單，請跟知言說。</div>') +
       '<button class="btn gray" onclick="PICK=\'\';PUNCH_MSG=\'\';render()"' + (BUSY ? ' disabled' : '') + '>取消</button></div>';
   } else {
