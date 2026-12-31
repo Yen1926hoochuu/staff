@@ -21,7 +21,7 @@ var CLOCK_PAGE = 'clock.html';   // 打卡用跟舊版一樣的免代碼打卡�
       withSuccessHandler: function (f) { ok = f; return o; },
       withFailureHandler: function (f) { fail = f; return o; }
     };
-    ['getMyPage', 'clockIn', 'submitReport', 'submitVoice', 'voiceList', 'voiceSet', 'payroll'].forEach(function (fn) {
+    ['getMyPage', 'clockIn', 'submitReport', 'submitVoice', 'voiceList', 'voiceSet', 'payroll', 'todoDone', 'todoList', 'todoAdd', 'todoSet'].forEach(function (fn) {
       o[fn] = function () { call(fn, Array.prototype.slice.call(arguments), ok, fail); };
     });
     return o;
@@ -122,6 +122,20 @@ var CLOCK_PAGE = 'clock.html';   // 打卡用跟舊版一樣的免代碼打卡�
   .tile.t-pay { background:linear-gradient(135deg,#BF5AF2,#8E44D9); }
   .tile.t-prep { background:linear-gradient(135deg,#0A84FF,#0060DF); }
   .tile.t-payroll { background:linear-gradient(135deg,#5E5CE6,#3634A3); grid-column:1 / -1; min-height:80px; }
+  .tile.t-todo { background:linear-gradient(135deg,#FF375F,#D70040); }
+  .todo { border-left:5px solid #FF375F; }
+  .todo h3 { margin:0 0 6px; }
+  .td { display:flex; gap:10px; align-items:flex-start; padding:10px 0; border-bottom:1px solid var(--line); }
+  .td:last-child { border-bottom:none; }
+  .td .tx { flex:1; font-size:17px; line-height:1.5; white-space:pre-wrap; }
+  .td .tx small { display:block; color:#8E8E93; font-size:13px; margin-top:2px; }
+  .td.dn .tx { color:#8E8E93; text-decoration:line-through; }
+  .td button { flex:none; border:none; border-radius:10px; padding:10px 12px; font-size:15px; font-weight:600; font-family:inherit; background:#34C759; color:#fff; cursor:pointer; }
+  .td.dn button { background:#E5E5EA; color:#3A3A3C; }
+  .late { color:#D70015; font-weight:600; }
+  .who { display:flex; flex-wrap:wrap; gap:8px; margin:8px 0; }
+  .who label { display:inline-flex; align-items:center; gap:4px; background:#F2F2F7; border-radius:20px; padding:6px 12px; font-size:15px; }
+  .who label.all { background:#FFE5EA; font-weight:600; }
   table.pr td, table.pr th { padding:6px 5px; text-align:right; white-space:nowrap; font-size:14px; }
   table.pr td:first-child, table.pr th:first-child { text-align:left; }
   table.pr td.nt { text-align:left; white-space:normal; min-width:140px; color:#C62828; font-size:13px; }
@@ -225,6 +239,7 @@ function load(code, fromLogin) {
         }
       }
       if (/[?&]v=payroll/.test(location.search) && res.boss) { VIEW = 'payroll'; prLoad(''); return; }
+      if (/[?&]v=todo/.test(location.search) && res.boss) { VIEW = 'todo'; tbLoad(); return; }
       render();
     })
     .withFailureHandler(function () {
@@ -234,7 +249,105 @@ function load(code, fromLogin) {
     .getMyPage(code);
 }
 
-function logout() { payClose(); PR = null; VIEW = ''; REP = null; VO = null; VB = null; setCode(''); DATA = null; PUNCH_MSG = ''; PICK = ''; CAL_M = 0; SEL_D = ''; showLogin(''); }
+function logout() { payClose(); PR = null; TB = null; VIEW = ''; REP = null; VO = null; VB = null; setCode(''); DATA = null; PUNCH_MSG = ''; PICK = ''; CAL_M = 0; SEL_D = ''; showLogin(''); }
+
+// ── 交辦事項 ──
+var TB = null, TD_BUSY = false;
+function dueTxt(x) {
+  if (!x.due) return x.dueRaw ? '期限 ' + esc(x.dueRaw) : '';
+  var p = x.due.split('-').map(Number), late = !x.done && x.due < DATA.today, today = x.due === DATA.today;
+  return '<span class="' + (late || today ? 'late' : '') + '">' + (late ? '⚠️ 已過期限 ' : today ? '今天要做完 ' : '期限 ') + p[1] + '/' + p[2] + '（' + wd(x.due) + '）</span>';
+}
+function todoCard() {
+  var T = DATA.todo;
+  if (!T || (!T.list.length && !T.err)) return '';
+  var h = '<div class="card todo"><h3>📌 交辦事項' + (T.open ? '（' + T.open + ' 件要做）' : '') + '</h3>';
+  if (T.err) return h + '<div class="muted">' + esc(T.err) + '</div></div>';
+  h += T.list.map(function (x, i) {
+    var meta = [dueTxt(x), x.by ? esc(x.by) + ' 交辦' : '', x.all ? '給全部人' : ''].filter(String).join('・');
+    return '<div class="td' + (x.done ? ' dn' : '') + '"><div class="tx">' + esc(x.text) + (meta ? '<small>' + meta + '</small>' : '') + '</div>' +
+      '<button onclick="todoTick(' + i + ')"' + (TD_BUSY ? ' disabled' : '') + '>' + (x.done ? '還沒做完' : '✅ 完成') + '</button></div>';
+  }).join('');
+  return h + '</div>';
+}
+function todoTick(i) {
+  var x = DATA.todo.list[i]; if (!x || TD_BUSY) return;
+  TD_BUSY = true; x.done = !x.done; render();
+  google.script.run
+    .withSuccessHandler(function (r) {
+      TD_BUSY = false;
+      if (!r || !r.ok) { if (r && r.auth) { setCode(''); showLogin(r.msg); return; } x.done = !x.done; alert(r ? r.msg : '沒有存到'); render(); return; }
+      DATA.todo = r.todo; render();
+    })
+    .withFailureHandler(function () { TD_BUSY = false; x.done = !x.done; alert('連線失敗，沒有存到。'); render(); })
+    .todoDone(getCode(), x.row, x.time, x.done);
+}
+function tbLoad() {
+  TB = { rows: null, names: [], msg: '', pick: {}, text: '', due: '', f: '未完成' }; render();
+  google.script.run
+    .withSuccessHandler(tbGot)
+    .withFailureHandler(function () { TB.msg = '<div class="err">連線失敗，請重新整理。</div>'; TB.rows = []; render(); })
+    .todoList(getCode());
+}
+function tbGot(r) {
+  if (!r || !r.ok) { if (r && r.auth) { setCode(''); showLogin(r.msg); return; } TB.msg = '<div class="err">' + esc(r ? r.msg : '讀取失敗') + '</div>'; if (!TB.rows) TB.rows = []; render(); return; }
+  TB.rows = r.rows; TB.names = r.names; render();
+}
+function tbPick(n, on) {
+  if (n === '全部') TB.pick = on ? { '全部': 1 } : {};
+  else { delete TB.pick['全部']; if (on) TB.pick[n] = 1; else delete TB.pick[n]; }
+  render();
+}
+function tbAdd() {
+  var who = Object.keys(TB.pick);
+  TB.text = (document.getElementById('tb-text') || {}).value || TB.text;
+  TB.due = (document.getElementById('tb-due') || {}).value || '';
+  if (!who.length) { TB.msg = '<div class="err">請先勾要交辦給誰。</div>'; render(); return; }
+  if (TB.text.trim().length < 2) { TB.msg = '<div class="err">請寫要交辦的事。</div>'; render(); return; }
+  TB.msg = '<div class="muted">送出中…</div>'; render();
+  google.script.run
+    .withSuccessHandler(function (r) {
+      if (r && r.ok) { TB.msg = '<div class="ok">✅ 已交辦給 ' + esc(who.join('、')) + '，員工下次打開員工入口就會看到。</div>'; TB.pick = {}; TB.text = ''; TB.due = ''; }
+      tbGot(r);
+    })
+    .withFailureHandler(function () { TB.msg = '<div class="err">連線失敗，沒有送出。</div>'; render(); })
+    .todoAdd(getCode(), who, TB.text, TB.due);
+}
+function tbSet(i, state) {
+  var x = TB.rows[i];
+  if (state === '取消' && !confirm('確定取消這件交辦？員工那邊就不會再顯示。')) return;
+  TB.msg = '<div class="muted">儲存中…</div>'; render();
+  google.script.run
+    .withSuccessHandler(function (r) { if (r && r.ok) TB.msg = '<div class="ok">✅ 已改成「' + esc(state) + '」</div>'; tbGot(r); })
+    .withFailureHandler(function () { TB.msg = '<div class="err">連線失敗，沒有存到。</div>'; render(); })
+    .todoSet(getCode(), x.row, x.time, state);
+}
+function todoBossHtml() {
+  if (!TB) return '<div class="card muted">讀取中…</div>';
+  var h = '<div class="card"><h3>📌 交辦新的事</h3><div class="muted">勾一個或好幾個人，或勾「全部」。員工打開員工入口，首頁最上面就會看到，做完會按「完成」。</div>' +
+    '<div class="who"><label class="all"><input type="checkbox"' + (TB.pick['全部'] ? ' checked' : '') + ' onchange="tbPick(\'全部\',this.checked)">全部人</label>' +
+    TB.names.map(function (n, i) { return '<label><input type="checkbox"' + (TB.pick[n] ? ' checked' : '') + ' onchange="tbPick(TB.names[' + i + '],this.checked)">' + esc(n) + '</label>'; }).join('') + '</div>' +
+    '<textarea id="tb-text" maxlength="300" placeholder="例如：明天板橋站幫忙帶 2 箱紙杯" oninput="TB.text=this.value">' + esc(TB.text) + '</textarea>' +
+    '<div style="margin-top:10px;display:flex;align-items:center;gap:8px"><b>期限</b><input type="date" id="tb-due" value="' + esc(TB.due) + '" oninput="TB.due=this.value" style="font-size:16px;padding:8px;border:1px solid #D1D1D6;border-radius:8px"><span class="muted">可以不填</span></div>' +
+    '<button class="btn" style="background:#FF375F" onclick="tbAdd()">交辦出去</button></div>' + TB.msg;
+  if (!TB.rows) return h + '<div class="card muted">讀取中…</div>';
+  var rows = TB.rows.filter(function (x) { return TB.f === '全部' || (TB.f === '未完成' ? x.state !== '取消' && x.left.length : x.state !== '取消' && !x.left.length); });
+  h += '<div class="chips" style="margin:10px 0">' + ['未完成', '已完成', '全部'].map(function (f) {
+    return '<button class="chip' + (f === TB.f ? ' on' : '') + '" onclick="TB.f=\'' + f + '\';render()">' + f + '</button>';
+  }).join('') + '</div>';
+  if (!rows.length) return h + '<div class="card muted">這裡目前沒有交辦事項。</div>';
+  return h + rows.map(function (x) {
+    var i = TB.rows.indexOf(x);
+    var st = x.state === '取消' ? '<span class="tag off">已取消</span>' : !x.left.length ? '<span class="tag">✅ 做完了</span>' :
+      x.who === '全部' ? '<span class="tag k">還有 ' + x.left.length + ' 人沒按完成</span>' : '<span class="tag k">還沒做完</span>';
+    var done = x.doneBy.length ? '<div class="muted" style="margin-top:4px">已完成：' + esc(x.doneBy.join('、')) + '</div>' : '';
+    var left = x.who === '全部' && x.left.length && x.state !== '取消' ? '<div class="muted">還沒按：' + esc(x.left.join('、')) + '</div>' : '';
+    return '<div class="card"><div class="muted">' + esc(x.time.slice(0, 16)) + '・' + esc(x.by || '') + ' 交辦給 <b>' + esc(x.who) + '</b></div>' +
+      '<div style="margin:6px 0;white-space:pre-wrap;font-size:17px">' + esc(x.text) + '</div>' +
+      '<div>' + st + (x.due ? ' ' + dueTxt({ due: x.due, done: !x.left.length }) : '') + '</div>' + done + left +
+      (x.state === '取消' ? '<button class="btn st" onclick="tbSet(' + i + ',\'未完成\')">恢復</button>' : '<button class="btn st" style="background:#8E8E93" onclick="tbSet(' + i + ',\'取消\')">取消這件</button>') + '</div>';
+  }).join('');
+}
 
 function render() {
   var D = DATA, h;
@@ -246,12 +359,14 @@ function render() {
     else if (VIEW === 'pay') h += payHtml();
     else if (VIEW === 'voice') h += voiceHtml();
     else if (VIEW === 'payroll') h += payrollHtml();
+    else if (VIEW === 'todo') h += todoBossHtml();
     else if (VIEW === 'prep') h += prepHtml() || '<div class="card"><h3>🍱 備餐數量</h3><div class="muted">最近沒有備餐資料。</div></div>';
     document.getElementById('app').innerHTML = h + foot;
     return;
   }
   h = '<div class="top"><h1>' + esc(D.name) + ' 你好</h1><button onclick="logout()">登出</button></div>';
   if (D.announce) h += '<div class="ann">📢 ' + esc(D.announce) + '</div>';
+  h += todoCard();
   if (D.boss && window.BOSS_URL) h += '<a class="btn" style="margin:0 0 12px;background:linear-gradient(135deg,#1C1C1E,#48484A)" href="' + BOSS_URL + '">📊 打開老闆面板</a>';
   h += schedHtml() + '<div class="tiles">' +
     tile('clock', '⏰', '打卡', clockSub()) +
@@ -259,7 +374,7 @@ function render() {
     tile('pay', '💰', '我的薪水', paySub()) +
     tile('prep', '🍱', '備餐數量', '看要準備幾份') +
     tile('voice', '📮', '建議與問題', voiceSub()) +
-    (D.boss ? tile('payroll', '📊', '全員薪資總表', '每個月給會計的總表') : '') + '</div>';
+    (D.boss ? tile('todo', '📌', '交辦事項', '交辦給員工、看誰做完') + tile('payroll', '📊', '全員薪資總表', '每個月給會計的總表') : '') + '</div>';
   document.getElementById('app').innerHTML = h + foot;
 }
 
@@ -292,6 +407,7 @@ function clockPageUrl() {
 }
 function go(v) {
   if (v === 'clock' && clockPageUrl()) { location.href = clockPageUrl(); return; }   // 打卡用跟舊版一樣的打卡頁，名字自動帶入
+  if (v === 'todo' && (!TB || !TB.rows)) { VIEW = v; try { history.pushState({ v: v }, ''); } catch (e) {} tbLoad(); window.scrollTo(0, 0); return; }
   var was = VIEW; VIEW = v; PICK = ''; PUNCH_MSG = '';
   try { if (was) history.replaceState({ v: v }, ''); else history.pushState({ v: v }, ''); } catch (e) {}
   render(); window.scrollTo(0, 0);
