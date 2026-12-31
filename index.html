@@ -7,7 +7,8 @@
 <script>
 // 資料從公司的 Apps Script 拿，不經過 Google 登入，手機登入幾個 Google 帳號都能開。
 var API_URL = 'https://script.google.com/macros/s/AKfycbx-HneawCojMmliOdiOMV8V9t05V3__GhDxBNCow83r_hloNuSua2pLef0eaKGOUougig/exec';
-var BOSS_URL = 'boss.html';   // 老闆、管理者登入後直接打開老闆面板
+var BOSS_URL = 'boss.html';
+var CLOCK_PAGE = 'clock.html';   // 打卡用跟舊版一樣的免代碼打卡頁   // 老闆、管理者登入後直接打開老闆面板
 (function () {
   function call(fn, args, ok, fail) {
     fetch(API_URL, { method: 'POST', body: JSON.stringify({ fn: fn, args: args }), redirect: 'follow', credentials: 'omit' })
@@ -214,6 +215,7 @@ function load(code, fromLogin) {
       PREP_I = res.hour >= 12 && ds.length > 1 ? 1 : 0;
       if (/[?&]v=voice/.test(location.search)) { VIEW = 'voice'; if (res.boss) { vbLoad(); return; } }
       // 打卡 QR：?v=clock 直接開打卡畫面；&st=站名 只是預先標出那一站（之後 NFC 貼紙可以接在這裡），還是由員工自己按
+      if (toClock && window.CLOCK_PAGE && res.clock && res.clock.enabled) { location.replace(CLOCK_PAGE + (res.clockName ? '?n=' + encodeURIComponent(res.clockName) : '')); return; }
       if (toClock) {
         VIEW = 'clock';
         var st = (location.search.match(/[?&]st=([^&]*)/) || [])[1];
@@ -284,7 +286,12 @@ function paySub() {
   return '這個月已賺 $' + money(P.plan.earned);
 }
 function money(n) { if (typeof n === 'string') n = Number(n.replace(/[,$\s]/g, '')); return String(Math.round(n || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+function clockPageUrl() {
+  if (!window.CLOCK_PAGE || !DATA || !DATA.clock || !DATA.clock.enabled) return '';
+  return CLOCK_PAGE + (DATA.clockName ? '?n=' + encodeURIComponent(DATA.clockName) : '');
+}
 function go(v) {
+  if (v === 'clock' && clockPageUrl()) { location.href = clockPageUrl(); return; }   // 打卡用跟舊版一樣的打卡頁，名字自動帶入
   var was = VIEW; VIEW = v; PICK = ''; PUNCH_MSG = '';
   try { if (was) history.replaceState({ v: v }, ''); else history.pushState({ v: v }, ''); } catch (e) {}
   render(); window.scrollTo(0, 0);
